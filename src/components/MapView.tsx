@@ -26,10 +26,8 @@ interface MapViewProps {
   layers: JobLayer[]
   activeLayerId: string | null
   onAddressChange: (address: string) => void
-  /** Fired when draw features change — parent reconciles into layers. */
   onFeaturesSync: (features: MapFeatureSync[]) => void
   onSelectFeature: (mapFeatureId: string) => void
-  /** When set, replace all draw features from saved layers. */
   reloadToken: number
 }
 
@@ -49,6 +47,7 @@ export function MapView({
   const layersRef = useRef(layers)
   const drawToolRef = useRef(drawTool)
   const suppressSync = useRef(false)
+  const geocoderInputRef = useRef<HTMLInputElement | null>(null)
 
   const onAddressChangeRef = useRef(onAddressChange)
   const onFeaturesSyncRef = useRef(onFeaturesSync)
@@ -98,9 +97,29 @@ export function MapView({
     map.addControl(new mapboxgl.NavigationControl({ showCompass: false }), 'top-left')
     map.addControl(draw, 'top-left')
 
+    // Track geocoder input so we can blur it when using the map / shortcuts
+    map.once('load', () => {
+      const input = containerRef.current?.querySelector(
+        '.mapboxgl-ctrl-geocoder input',
+      ) as HTMLInputElement | null
+      geocoderInputRef.current = input
+    })
+
     geocoder.on('result', (e: { result: { place_name?: string } }) => {
       onAddressChangeRef.current(e.result.place_name ?? '')
+      // Stop typing into the search box so R/P/H work immediately
+      window.setTimeout(() => {
+        geocoderInputRef.current?.blur()
+        ;(document.activeElement as HTMLElement | null)?.blur?.()
+      }, 0)
     })
+
+    const blurSearch = () => {
+      geocoderInputRef.current?.blur()
+    }
+
+    map.on('mousedown', blurSearch)
+    map.on('dragstart', blurSearch)
 
     const sync = () => {
       if (suppressSync.current) return
@@ -125,7 +144,6 @@ export function MapView({
 
     const reenterDrawMode = () => {
       const tool = drawToolRef.current
-      // Defer so Draw can finish switching to simple_select first
       window.requestAnimationFrame(() => {
         window.setTimeout(() => {
           if (!drawRef.current) return
@@ -141,9 +159,9 @@ export function MapView({
         const existing = layersRef.current.find((l) => l.mapFeatureId === id)
         const color = existing?.color ?? pickColor(layersRef.current.length)
         draw.setFeatureProperty(id, 'color', color)
+        draw.setFeatureProperty(id, 'selected', 'false')
       }
       sync()
-      // Stay in the same draw tool so you can stack another area immediately
       if (drawToolRef.current === 'polygon' || drawToolRef.current === 'rectangle') {
         reenterDrawMode()
       }
@@ -157,6 +175,16 @@ export function MapView({
       if (f?.id != null) onSelectFeatureRef.current(String(f.id))
     })
 
+    // Hand tool: click a shape to select its layer in the sidebar
+    map.on('click', (e) => {
+      if (drawToolRef.current !== 'hand') return
+      blurSearch()
+      const ids = draw.getFeatureIdsAt(e.point)
+      if (!ids.length) return
+      const id = String(ids[0])
+      onSelectFeatureRef.current(id)
+    })
+
     mapRef.current = map
     drawRef.current = draw
 
@@ -164,6 +192,7 @@ export function MapView({
       map.remove()
       mapRef.current = null
       drawRef.current = null
+      geocoderInputRef.current = null
     }
   }, [token])
 
@@ -202,12 +231,8 @@ export function MapView({
       })
       const fid = String(ids[0])
       draw.setFeatureProperty(fid, 'color', layer.color)
-      if (layer.mapFeatureId !== fid) {
-        // Parent will reconcile mapFeatureId on next sync
-      }
       if (layer.area.centroid) lastCentroid = layer.area.centroid
     }
-    // Push sync so mapFeatureIds bind
     const data = draw.getAll()
     const features: MapFeatureSync[] = []
     for (const f of data.features) {
@@ -225,23 +250,43 @@ export function MapView({
     if (lastCentroid) {
       map.flyTo({ center: lastCentroid, zoom: Math.max(map.getZoom(), 16) })
     }
+
+    // Restore current tool mode after reload
+    const tool = drawToolRef.current
+    if (tool === 'polygon') draw.changeMode('draw_polygon')
+    else if (tool === 'rectangle') draw.changeMode('draw_rectangle')
+    else draw.changeMode('static')
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reloadToken])
 
   const active = layers.find((l) => l.id === activeLayerId)
   const activeFeatureId = active?.mapFeatureId ?? null
 
-  // Don't yank the tool into feature-edit while drawing or using the hand
+  // Highlight the active layer on the map (works in hand/static mode)
   useEffect(() => {
-    if (drawTool !== 'hand') return
     const draw = drawRef.current
     if (!draw) return
-    try {
-      draw.changeMode('static')
-    } catch {
-      // ignore
+    const all = draw.getAll()
+    for (const f of all.features) {
+      if (f.id == null) continue
+      const id = String(f.id)
+      try {
+        draw.setFeatureProperty(id, 'selected', id === activeFeatureId ? 'true' : 'false')
+        const layer = layersRef.current.find((l) => l.mapFeatureId === id)
+        if (layer) draw.setFeatureProperty(id, 'color', layer.color)
+      } catch {
+        // feature may be mid-draw
+      }
     }
-  }, [activeLayerId, activeFeatureId, drawTool])
+    // Force redraw in static mode
+    if (drawToolRef.current === 'hand') {
+      try {
+        draw.changeMode('static')
+      } catch {
+        // ignore
+      }
+    }
+  }, [activeLayerId, activeFeatureId, layers])
 
   return (
     <div className="relative h-full w-full">
@@ -264,8 +309,9 @@ export function MapView({
         </div>
       )}
       {layers.length > 0 && (
-        <div className="pointer-events-none absolute bottom-4 right-4 rounded-md bg-ink/85 px-3 py-2 text-xs text-cream/80 shadow-lg backdrop-blur md:right-4">
+        <div className="pointer-events-none absolute bottom-4 right-4 hidden rounded-md bg-ink/85 px-3 py-2 text-xs text-cream/80 shadow-lg backdrop-blur md:block">
           {layers.length} area{layers.length === 1 ? '' : 's'} on map
+          {drawTool === 'hand' ? ' · click a shape to select' : ''}
         </div>
       )}
     </div>
@@ -278,25 +324,35 @@ function pickColor(index: number): string {
 }
 
 function drawStyles() {
+  // IMPORTANT: do NOT filter out mode=static — that was hiding all areas on Hand.
   return [
     {
       id: 'gl-draw-polygon-fill',
       type: 'fill',
-      filter: ['all', ['==', '$type', 'Polygon'], ['!=', 'mode', 'static']],
+      filter: ['all', ['==', '$type', 'Polygon']],
       paint: {
         'fill-color': ['coalesce', ['get', 'user_color'], '#f0a202'],
-        'fill-outline-color': ['coalesce', ['get', 'user_color'], '#f0a202'],
-        'fill-opacity': 0.28,
+        'fill-opacity': [
+          'case',
+          ['==', ['get', 'user_selected'], 'true'],
+          0.4,
+          0.25,
+        ],
       },
     },
     {
-      id: 'gl-draw-polygon-stroke-active',
+      id: 'gl-draw-polygon-stroke',
       type: 'line',
-      filter: ['all', ['==', '$type', 'Polygon'], ['!=', 'mode', 'static']],
+      filter: ['all', ['==', '$type', 'Polygon']],
       layout: { 'line-cap': 'round', 'line-join': 'round' },
       paint: {
         'line-color': ['coalesce', ['get', 'user_color'], '#f0a202'],
-        'line-width': 2.5,
+        'line-width': [
+          'case',
+          ['==', ['get', 'user_selected'], 'true'],
+          3.5,
+          2.5,
+        ],
       },
     },
     {
@@ -313,7 +369,7 @@ function drawStyles() {
     {
       id: 'gl-draw-line',
       type: 'line',
-      filter: ['all', ['==', '$type', 'LineString'], ['!=', 'mode', 'static']],
+      filter: ['all', ['==', '$type', 'LineString']],
       layout: { 'line-cap': 'round', 'line-join': 'round' },
       paint: {
         'line-color': '#f0a202',

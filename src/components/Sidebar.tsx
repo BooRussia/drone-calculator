@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from 'react'
 import { GROUP_LABELS } from '../lib/defaults'
 import { formatAcres, formatSqft } from '../lib/geo'
 import { formatMoney } from '../lib/pricing'
@@ -71,6 +72,22 @@ export function Sidebar({
 }: SidebarProps) {
   const active = layers.find((l) => l.id === activeLayerId) ?? null
   const selectedIds = active?.selectedServiceIds ?? []
+  const [editingNameId, setEditingNameId] = useState<string | null>(null)
+  const renameRef = useRef<HTMLInputElement | null>(null)
+
+  useEffect(() => {
+    if (editingNameId && renameRef.current) {
+      renameRef.current.focus()
+      renameRef.current.select()
+    }
+  }, [editingNameId])
+
+  // Stop editing if the layer goes away
+  useEffect(() => {
+    if (editingNameId && !layers.some((l) => l.id === editingNameId)) {
+      setEditingNameId(null)
+    }
+  }, [layers, editingNameId])
 
   return (
     <aside
@@ -149,7 +166,8 @@ export function Sidebar({
             ))}
           </div>
           <p className="text-xs text-cream/55">
-            Keep drawing to stack areas. Hand pans the map. Shortcuts: R box · P polygon · H hand.
+            Hand pans and click a shape to select it. Double-click a name (or Rename) to edit.
+            Keys: R box · P polygon · H hand.
           </p>
 
           {layers.length === 0 ? (
@@ -160,12 +178,23 @@ export function Sidebar({
             <ul className="space-y-1.5">
               {layers.map((layer) => {
                 const isActive = layer.id === activeLayerId
+                const isEditing = editingNameId === layer.id
                 return (
                   <li key={layer.id}>
-                    <button
-                      type="button"
-                      onClick={() => onSelectLayer(layer.id)}
-                      className={`w-full rounded-md border px-2.5 py-2 text-left transition ${
+                    <div
+                      role="button"
+                      tabIndex={0}
+                      onClick={() => {
+                        if (!isEditing) onSelectLayer(layer.id)
+                      }}
+                      onKeyDown={(e) => {
+                        if ((e.key === 'Enter' || e.key === ' ') && !isEditing) {
+                          e.preventDefault()
+                          onSelectLayer(layer.id)
+                        }
+                      }}
+                      onDoubleClick={() => setEditingNameId(layer.id)}
+                      className={`w-full cursor-pointer rounded-md border px-2.5 py-2 text-left transition ${
                         isActive
                           ? 'border-amber bg-amber/10'
                           : 'border-line bg-ink/30 hover:border-amber/40'
@@ -176,15 +205,40 @@ export function Sidebar({
                           className="h-3 w-3 shrink-0 rounded-sm"
                           style={{ background: layer.color }}
                         />
-                        <input
-                          className="min-w-0 flex-1 bg-transparent text-sm font-bold outline-none"
-                          value={layer.name}
-                          onClick={(e) => e.stopPropagation()}
-                          onChange={(e) => onRenameLayer(layer.id, e.target.value)}
-                        />
+                        {isEditing ? (
+                          <input
+                            ref={renameRef}
+                            className="field min-w-0 flex-1 py-1 text-sm font-bold"
+                            value={layer.name}
+                            onClick={(e) => e.stopPropagation()}
+                            onChange={(e) => onRenameLayer(layer.id, e.target.value)}
+                            onBlur={() => setEditingNameId(null)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter' || e.key === 'Escape') {
+                                e.preventDefault()
+                                setEditingNameId(null)
+                              }
+                            }}
+                          />
+                        ) : (
+                          <span className="min-w-0 flex-1 truncate text-sm font-bold">
+                            {layer.name}
+                          </span>
+                        )}
                         <button
                           type="button"
-                          className="text-xs text-warn hover:underline"
+                          className="shrink-0 text-xs font-bold text-cream/55 hover:text-amber"
+                          title="Rename"
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            setEditingNameId(layer.id)
+                          }}
+                        >
+                          Rename
+                        </button>
+                        <button
+                          type="button"
+                          className="shrink-0 text-xs text-warn hover:underline"
                           onClick={(e) => {
                             e.stopPropagation()
                             onDeleteLayer(layer.id)
@@ -198,7 +252,7 @@ export function Sidebar({
                         {layer.selectedServiceIds.length > 0 &&
                           ` · ${layer.selectedServiceIds.length} service${layer.selectedServiceIds.length === 1 ? '' : 's'}`}
                       </div>
-                    </button>
+                    </div>
                   </li>
                 )
               })}
