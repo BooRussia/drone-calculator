@@ -28,6 +28,9 @@ export default function App() {
   const [layers, setLayers] = useState<JobLayer[]>([])
   const [activeLayerId, setActiveLayerId] = useState<string | null>(null)
   const [rushEnabled, setRushEnabled] = useState(false)
+  const [discountPercent, setDiscountPercent] = useState(
+    () => loadSettings().discountPercent || 0,
+  )
   const [recurringEnabled, setRecurringEnabled] = useState(false)
   const [defaultRecurrence, setDefaultRecurrence] =
     useState<RecurrencePreset>('monthly')
@@ -135,8 +138,17 @@ export default function App() {
         rushEnabled,
         recurringEnabled,
         defaultRecurrence,
+        discountPercent,
       ),
-    [settings, layers, drive.fee, rushEnabled, recurringEnabled, defaultRecurrence],
+    [
+      settings,
+      layers,
+      drive.fee,
+      rushEnabled,
+      recurringEnabled,
+      defaultRecurrence,
+      discountPercent,
+    ],
   )
 
   const reconcileFeatures = useCallback((features: MapFeatureSync[]) => {
@@ -312,6 +324,7 @@ export default function App() {
       breakdown,
       totals: toQuoteTotals(breakdown),
       rushEnabled,
+      discountPercent,
       recurringEnabled,
       defaultRecurrence,
       notes,
@@ -324,6 +337,9 @@ export default function App() {
     setClientName(q.clientName)
     setJobAddress(q.jobAddress)
     setRushEnabled(q.rushEnabled)
+    setDiscountPercent(
+      q.discountPercent ?? q.breakdown.discountPercent ?? settings.discountPercent ?? 0,
+    )
     setRecurringEnabled(Boolean(q.recurringEnabled))
     setDefaultRecurrence(q.defaultRecurrence ?? 'monthly')
     setNotes(q.notes)
@@ -386,6 +402,7 @@ export default function App() {
         layers={layers}
         activeLayerId={activeLayerId}
         rushEnabled={rushEnabled}
+        discountPercent={discountPercent}
         recurringEnabled={recurringEnabled}
         defaultRecurrence={defaultRecurrence}
         drive={drive}
@@ -401,6 +418,7 @@ export default function App() {
         onDefaultRecurrence={setDefaultRecurrence}
         onApplyDefaultRecurrence={applyDefaultRecurrenceToAll}
         onRush={setRushEnabled}
+        onDiscountPercent={setDiscountPercent}
         onDrawTool={setDrawTool}
         onSelectLayer={setActiveLayerId}
         onRenameLayer={(id, name) =>
