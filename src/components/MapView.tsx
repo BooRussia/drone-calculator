@@ -97,26 +97,39 @@ export function MapView({
     map.addControl(new mapboxgl.NavigationControl({ showCompass: false }), 'top-left')
     map.addControl(draw, 'top-left')
 
-    // Track geocoder input so we can blur it when using the map / shortcuts
+    const blurSearch = () => {
+      const input =
+        geocoderInputRef.current ||
+        (containerRef.current?.querySelector(
+          '.mapboxgl-ctrl-geocoder input',
+        ) as HTMLInputElement | null)
+      geocoderInputRef.current = input
+      input?.blur()
+      // Clear suggestion list focus so Enter / click fully releases the field
+      const active = document.activeElement as HTMLElement | null
+      if (active?.closest?.('.mapboxgl-ctrl-geocoder')) active.blur()
+    }
+
     map.once('load', () => {
       const input = containerRef.current?.querySelector(
         '.mapboxgl-ctrl-geocoder input',
       ) as HTMLInputElement | null
       geocoderInputRef.current = input
+
+      // Enter on a suggestion also needs to release focus for P/R/H afterward
+      input?.addEventListener('keydown', (ev) => {
+        if (ev.key === 'Enter') {
+          window.setTimeout(blurSearch, 50)
+        }
+      })
     })
 
     geocoder.on('result', (e: { result: { place_name?: string } }) => {
       onAddressChangeRef.current(e.result.place_name ?? '')
-      // Stop typing into the search box so R/P/H work immediately
-      window.setTimeout(() => {
-        geocoderInputRef.current?.blur()
-        ;(document.activeElement as HTMLElement | null)?.blur?.()
-      }, 0)
+      // After picking an address, deselect the search box so tool keys work
+      window.setTimeout(blurSearch, 0)
+      window.setTimeout(blurSearch, 100)
     })
-
-    const blurSearch = () => {
-      geocoderInputRef.current?.blur()
-    }
 
     map.on('mousedown', blurSearch)
     map.on('dragstart', blurSearch)

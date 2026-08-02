@@ -31,26 +31,29 @@ export default function App() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement | null
-      const inGeocoder = Boolean(el?.closest?.('.mapboxgl-ctrl-geocoder'))
-      const inFormField =
+      // Never steal keys while typing in any field (including map address search)
+      if (
         el &&
         (el.tagName === 'INPUT' ||
           el.tagName === 'TEXTAREA' ||
           el.tagName === 'SELECT' ||
           el.isContentEditable)
-
-      // Sidebar / settings fields keep normal typing; map search yields to tool keys
-      if (inFormField && !inGeocoder) return
+      ) {
+        return
+      }
       if (e.metaKey || e.ctrlKey || e.altKey) return
 
       const key = e.key.toLowerCase()
-      if (key !== 'p' && key !== 'r' && key !== 'h') return
-
-      e.preventDefault()
-      if (inGeocoder) el?.blur()
-      if (key === 'p') setDrawTool('polygon')
-      else if (key === 'r') setDrawTool('rectangle')
-      else setDrawTool('hand')
+      if (key === 'p') {
+        e.preventDefault()
+        setDrawTool('polygon')
+      } else if (key === 'r') {
+        e.preventDefault()
+        setDrawTool('rectangle')
+      } else if (key === 'h') {
+        e.preventDefault()
+        setDrawTool('hand')
+      }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
