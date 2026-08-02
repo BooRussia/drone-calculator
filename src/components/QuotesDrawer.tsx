@@ -41,6 +41,11 @@ export function QuotesDrawer({ open, quotes, onClose, onLoad, onDelete }: Quotes
                         </p>
                         <p className="mt-1 text-xs text-cream/45">
                           {new Date(q.createdAt).toLocaleString()}
+                          {' · '}
+                          <span className="uppercase">{q.status ?? 'draft'}</span>
+                          {q.layers?.length
+                            ? ` · ${q.layers.length} area${q.layers.length === 1 ? '' : 's'}`
+                            : ''}
                         </p>
                       </div>
                       <p className="text-amber tabular-nums font-medium">

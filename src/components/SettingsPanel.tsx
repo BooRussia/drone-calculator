@@ -2,7 +2,7 @@ import { useRef, useState } from 'react'
 import { DEFAULT_SERVICES } from '../lib/defaults'
 import { geocodeAddress } from '../lib/drive'
 import { exportSettingsJson, importSettingsJson } from '../lib/storage'
-import type { AppSettings, DriveModel, ServiceDef, ServiceUnit } from '../types'
+import type { AppSettings, CompanyProfile, DriveModel, ServiceDef, ServiceUnit } from '../types'
 
 interface SettingsPanelProps {
   open: boolean
@@ -20,12 +20,30 @@ export function SettingsPanel({
   onClose,
 }: SettingsPanelProps) {
   const fileRef = useRef<HTMLInputElement>(null)
+  const logoRef = useRef<HTMLInputElement>(null)
   const [geoStatus, setGeoStatus] = useState<string | null>(null)
   const [importError, setImportError] = useState<string | null>(null)
 
   if (!open) return null
 
   const update = (patch: Partial<AppSettings>) => onChange({ ...settings, ...patch })
+
+  const updateProfile = (patch: Partial<CompanyProfile>) => {
+    onChange({ ...settings, profile: { ...settings.profile, ...patch } })
+  }
+
+  const onLogoFile = (file: File) => {
+    if (!file.type.startsWith('image/')) return
+    if (file.size > 1_500_000) {
+      setImportError('Logo must be under 1.5 MB')
+      return
+    }
+    const reader = new FileReader()
+    reader.onload = () => {
+      updateProfile({ logoDataUrl: String(reader.result) })
+    }
+    reader.readAsDataURL(file)
+  }
 
   const updateService = (id: string, patch: Partial<ServiceDef>) => {
     onChange({
@@ -84,8 +102,8 @@ export function SettingsPanel({
       <div className="flex h-full w-full max-w-lg flex-col border-l border-line bg-panel shadow-2xl">
         <header className="flex items-center justify-between border-b border-line px-4 py-4">
           <div>
-            <h2 className="font-display text-xl">Settings</h2>
-            <p className="text-xs text-cream/55">Home base, drive rates, and rate card</p>
+            <h2 className="text-xl font-bold">Settings</h2>
+            <p className="text-xs text-cream/55">Profile, home base, drive rates, rate card</p>
           </div>
           <button type="button" className="btn-ghost" onClick={onClose}>
             Close
@@ -93,6 +111,90 @@ export function SettingsPanel({
         </header>
 
         <div className="flex-1 space-y-6 overflow-y-auto px-4 py-4">
+          <section className="space-y-2">
+            <h3 className="field-label">Company profile</h3>
+            <p className="text-xs text-cream/50">
+              Shows on the printable quote PDF. Ready for a future dashboard brand header too.
+            </p>
+            <div className="flex items-center gap-3">
+              {settings.profile.logoDataUrl ? (
+                <img
+                  src={settings.profile.logoDataUrl}
+                  alt="Company logo"
+                  className="h-14 w-14 rounded-md border border-line object-contain bg-ink"
+                />
+              ) : (
+                <div className="flex h-14 w-14 items-center justify-center rounded-md border border-dashed border-line text-[10px] text-cream/40">
+                  Logo
+                </div>
+              )}
+              <div className="flex flex-1 flex-col gap-1">
+                <button
+                  type="button"
+                  className="btn-secondary py-1.5 text-sm"
+                  onClick={() => logoRef.current?.click()}
+                >
+                  Upload logo
+                </button>
+                {settings.profile.logoDataUrl && (
+                  <button
+                    type="button"
+                    className="text-xs text-warn hover:underline"
+                    onClick={() => updateProfile({ logoDataUrl: null })}
+                  >
+                    Remove logo
+                  </button>
+                )}
+              </div>
+              <input
+                ref={logoRef}
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={(e) => {
+                  const f = e.target.files?.[0]
+                  if (f) onLogoFile(f)
+                  e.target.value = ''
+                }}
+              />
+            </div>
+            <label className="field-label">Company name</label>
+            <input
+              className="field"
+              value={settings.profile.companyName}
+              onChange={(e) => updateProfile({ companyName: e.target.value })}
+              placeholder="Your company LLC"
+            />
+            <label className="field-label">Phone</label>
+            <input
+              className="field"
+              value={settings.profile.phone}
+              onChange={(e) => updateProfile({ phone: e.target.value })}
+              placeholder="(555) 555-5555"
+            />
+            <label className="field-label">Email</label>
+            <input
+              className="field"
+              value={settings.profile.email}
+              onChange={(e) => updateProfile({ email: e.target.value })}
+              placeholder="quotes@yourcompany.com"
+            />
+            <label className="field-label">Website</label>
+            <input
+              className="field"
+              value={settings.profile.website}
+              onChange={(e) => updateProfile({ website: e.target.value })}
+              placeholder="https://"
+            />
+            <label className="field-label">Business address</label>
+            <input
+              className="field"
+              value={settings.profile.address}
+              onChange={(e) => updateProfile({ address: e.target.value })}
+              placeholder="Street, city, state"
+            />
+          </section>
+
           <section className="space-y-2">
             <h3 className="field-label">Home base</h3>
             <input

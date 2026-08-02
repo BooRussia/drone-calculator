@@ -1,12 +1,21 @@
-import { DEFAULT_SETTINGS } from './defaults'
-import type { AppSettings, SavedQuote, ServiceDef } from '../types'
+import { DEFAULT_PROFILE, DEFAULT_SETTINGS } from './defaults'
+import { emptyArea } from './geo'
+import { emptyTotals } from './jobs'
+import { toQuoteTotals } from './pricing'
+import type {
+  AppSettings,
+  CompanyProfile,
+  JobLayer,
+  QuoteStatus,
+  SavedQuote,
+  ServiceDef,
+} from '../types'
 
 const SETTINGS_KEY = 'drone-pricer:settings'
 const QUOTES_KEY = 'drone-pricer:quotes'
 
 function mergeServices(saved: ServiceDef[] | undefined): ServiceDef[] {
   const byId = new Map((saved ?? []).map((s) => [s.id, s]))
-  // Keep defaults as base; overlay saved edits; append any custom extras
   const merged = DEFAULT_SETTINGS.services.map((def) => {
     const existing = byId.get(def.id)
     if (!existing) return def
@@ -18,6 +27,10 @@ function mergeServices(saved: ServiceDef[] | undefined): ServiceDef[] {
   return merged
 }
 
+function mergeProfile(saved: Partial<CompanyProfile> | undefined): CompanyProfile {
+  return { ...DEFAULT_PROFILE, ...saved }
+}
+
 export function loadSettings(): AppSettings {
   try {
     const raw = localStorage.getItem(SETTINGS_KEY)
@@ -27,6 +40,7 @@ export function loadSettings(): AppSettings {
       ...DEFAULT_SETTINGS,
       ...parsed,
       services: mergeServices(parsed.services),
+      profile: mergeProfile(parsed.profile),
     }
   } catch {
     return structuredClone(DEFAULT_SETTINGS)
@@ -37,11 +51,61 @@ export function saveSettings(settings: AppSettings): void {
   localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings))
 }
 
+/** Migrate legacy single-area quotes into the layered / dashboard-ready shape. */
+function normalizeQuote(raw: unknown): SavedQuote | null {
+  if (!raw || typeof raw !== 'object') return null
+  const q = raw as Record<string, unknown>
+
+  let layers: JobLayer[] = []
+  if (Array.isArray(q.layers) && q.layers.length) {
+    layers = q.layers as JobLayer[]
+  } else {
+    // Legacy: selectedServiceIds + area/geometry
+    const area = (q.area as JobLayer['area']) ?? emptyArea()
+    const geometry =
+      (q.geometry as JobLayer['area']['geometry']) ?? area.geometry ?? null
+    layers = [
+      {
+        id: crypto.randomUUID(),
+        name: 'Area 1 — Property',
+        color: '#f0a202',
+        mapFeatureId: null,
+        area: { ...area, geometry },
+        selectedServiceIds: (q.selectedServiceIds as string[]) ?? [],
+      },
+    ]
+  }
+
+  const breakdown = q.breakdown as SavedQuote['breakdown']
+  if (!breakdown) return null
+
+  const createdAt = (q.createdAt as string) ?? new Date().toISOString()
+  const status = (q.status as QuoteStatus) ?? 'draft'
+  const totals = (q.totals as SavedQuote['totals']) ?? toQuoteTotals(breakdown)
+
+  return {
+    id: (q.id as string) ?? crypto.randomUUID(),
+    createdAt,
+    updatedAt: (q.updatedAt as string) ?? createdAt,
+    status,
+    clientName: (q.clientName as string) ?? '',
+    jobAddress: (q.jobAddress as string) ?? '',
+    layers,
+    drive: q.drive as SavedQuote['drive'],
+    breakdown,
+    totals: totals ?? emptyTotals(),
+    rushEnabled: Boolean(q.rushEnabled),
+    notes: (q.notes as string) ?? '',
+    companySnapshot: mergeProfile(q.companySnapshot as CompanyProfile | undefined),
+  }
+}
+
 export function loadQuotes(): SavedQuote[] {
   try {
     const raw = localStorage.getItem(QUOTES_KEY)
     if (!raw) return []
-    return JSON.parse(raw) as SavedQuote[]
+    const parsed = JSON.parse(raw) as unknown[]
+    return parsed.map(normalizeQuote).filter((q): q is SavedQuote => q != null)
   } catch {
     return []
   }
@@ -64,5 +128,6 @@ export function importSettingsJson(json: string): AppSettings {
     ...DEFAULT_SETTINGS,
     ...parsed,
     services: mergeServices(parsed.services),
+    profile: mergeProfile(parsed.profile),
   }
 }

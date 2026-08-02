@@ -1,14 +1,14 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { MapView, type DrawTool } from './components/MapView'
+import { MapView, type DrawTool, type MapFeatureSync } from './components/MapView'
 import { QuotePrint } from './components/QuotePrint'
 import { QuotesDrawer } from './components/QuotesDrawer'
 import { SettingsPanel } from './components/SettingsPanel'
 import { Sidebar } from './components/Sidebar'
-import { emptyArea } from './lib/geo'
 import { fetchDriveInfo } from './lib/drive'
-import { computeBreakdown, emptyDrive } from './lib/pricing'
+import { createLayer, nextLayerColor, primaryCentroid } from './lib/layers'
+import { computeBreakdown, emptyDrive, toQuoteTotals } from './lib/pricing'
 import { loadQuotes, loadSettings, saveQuotes, saveSettings } from './lib/storage'
-import type { AppSettings, AreaInfo, DriveInfo, SavedQuote } from './types'
+import type { AppSettings, DriveInfo, JobLayer, SavedQuote } from './types'
 
 const TOKEN = import.meta.env.VITE_MAPBOX_TOKEN as string | undefined
 
@@ -18,18 +18,15 @@ export default function App() {
   const [clientName, setClientName] = useState('')
   const [jobAddress, setJobAddress] = useState('')
   const [notes, setNotes] = useState('')
-  const [selectedIds, setSelectedIds] = useState<string[]>([])
+  const [layers, setLayers] = useState<JobLayer[]>([])
+  const [activeLayerId, setActiveLayerId] = useState<string | null>(null)
   const [rushEnabled, setRushEnabled] = useState(false)
-  const [area, setArea] = useState<AreaInfo>(emptyArea)
   const [drive, setDrive] = useState<DriveInfo>(emptyDrive)
   const [drawTool, setDrawTool] = useState<DrawTool>('rectangle')
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [quotesOpen, setQuotesOpen] = useState(false)
   const [mobileOpen, setMobileOpen] = useState(false)
-  const [geometryToLoad, setGeometryToLoad] = useState<
-    GeoJSON.Polygon | GeoJSON.MultiPolygon | null
-  >(null)
-  const [clearNonce, setClearNonce] = useState(0)
+  const [reloadToken, setReloadToken] = useState(0)
 
   useEffect(() => {
     saveSettings(settings)
@@ -39,9 +36,10 @@ export default function App() {
     saveQuotes(quotes)
   }, [quotes])
 
-  // Drive time when area centroid or home/settings change
+  const centroid = useMemo(() => primaryCentroid(layers), [layers])
+
   useEffect(() => {
-    if (!TOKEN || !area.centroid) {
+    if (!TOKEN || !centroid) {
       setDrive(emptyDrive())
       return
     }
@@ -57,7 +55,7 @@ export default function App() {
     setDrive((d) => ({ ...d, loading: true, error: null }))
 
     const timer = window.setTimeout(() => {
-      void fetchDriveInfo(TOKEN, settings, area.centroid!)
+      void fetchDriveInfo(TOKEN, settings, centroid)
         .then((info) => {
           if (!cancelled) setDrive(info)
         })
@@ -77,8 +75,8 @@ export default function App() {
     }
   }, [
     TOKEN,
-    area.centroid?.[0],
-    area.centroid?.[1],
+    centroid?.[0],
+    centroid?.[1],
     settings.homeLng,
     settings.homeLat,
     settings.driveModel,
@@ -87,31 +85,116 @@ export default function App() {
   ])
 
   const breakdown = useMemo(
-    () => computeBreakdown(settings, selectedIds, area, drive.fee, rushEnabled),
-    [settings, selectedIds, area, drive.fee, rushEnabled],
+    () => computeBreakdown(settings, layers, drive.fee, rushEnabled),
+    [settings, layers, drive.fee, rushEnabled],
   )
 
-  const toggleService = useCallback((id: string) => {
-    setSelectedIds((prev) =>
-      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id],
-    )
+  const reconcileFeatures = useCallback((features: MapFeatureSync[]) => {
+    setLayers((prev) => {
+      const next: JobLayer[] = []
+      const claimed = new Set<string>()
+
+      for (const f of features) {
+        let match = prev.find(
+          (l) => l.mapFeatureId === f.mapFeatureId && !claimed.has(l.id),
+        )
+        // After quote load / clear-rebuild, mapFeatureIds are null — rebind by order
+        if (!match) {
+          match = prev.find(
+            (l) => !claimed.has(l.id) && l.mapFeatureId == null && l.area.geometry,
+          )
+        }
+        if (!match) {
+          match = prev.find((l) => !claimed.has(l.id) && l.mapFeatureId == null)
+        }
+
+        if (match) {
+          claimed.add(match.id)
+          next.push({
+            ...match,
+            mapFeatureId: f.mapFeatureId,
+            area: f.area,
+            color: match.color || f.color,
+          })
+        } else {
+          next.push(
+            createLayer({
+              existingCount: next.length,
+              mapFeatureId: f.mapFeatureId,
+              area: f.area,
+              color: f.color || nextLayerColor(next),
+            }),
+          )
+        }
+      }
+
+      return next
+    })
   }, [])
 
-  const clearShape = () => {
-    setArea(emptyArea())
-    setGeometryToLoad(null)
-    setClearNonce((n) => n + 1)
+  // After layers sync, ensure active id points at a real layer; prefer newest if none
+  useEffect(() => {
+    if (layers.length === 0) {
+      if (activeLayerId !== null) setActiveLayerId(null)
+      return
+    }
+    if (!activeLayerId || !layers.some((l) => l.id === activeLayerId)) {
+      setActiveLayerId(layers[layers.length - 1].id)
+    }
+  }, [layers, activeLayerId])
+
+  const toggleService = useCallback(
+    (serviceId: string) => {
+      if (!activeLayerId) return
+      setLayers((prev) =>
+        prev.map((l) => {
+          if (l.id !== activeLayerId) return l
+          const has = l.selectedServiceIds.includes(serviceId)
+          return {
+            ...l,
+            selectedServiceIds: has
+              ? l.selectedServiceIds.filter((id) => id !== serviceId)
+              : [...l.selectedServiceIds, serviceId],
+          }
+        }),
+      )
+    },
+    [activeLayerId],
+  )
+
+  const selectFeature = useCallback((mapFeatureId: string) => {
+    setLayers((prev) => {
+      const match = prev.find((l) => l.mapFeatureId === mapFeatureId)
+      if (match) setActiveLayerId(match.id)
+      return prev
+    })
+  }, [])
+
+  const deleteLayer = (id: string) => {
+    setLayers((prev) => {
+      const next = prev.filter((l) => l.id !== id)
+      // Reload map from remaining geometries
+      queueMicrotask(() => setReloadToken((t) => t + 1))
+      return next.map((l) => ({ ...l, mapFeatureId: null }))
+    })
+  }
+
+  const clearAll = () => {
+    setLayers([])
+    setActiveLayerId(null)
+    setReloadToken((t) => t + 1)
   }
 
   const saveQuote = () => {
+    const now = new Date().toISOString()
     const q: SavedQuote = {
       id: crypto.randomUUID(),
-      createdAt: new Date().toISOString(),
+      createdAt: now,
+      updatedAt: now,
+      status: 'draft',
       clientName,
       jobAddress,
-      selectedServiceIds: selectedIds,
-      area,
-      geometry: area.geometry,
+      layers,
       drive: {
         oneWayMiles: drive.oneWayMiles,
         oneWayMinutes: drive.oneWayMinutes,
@@ -120,8 +203,10 @@ export default function App() {
         fee: drive.fee,
       },
       breakdown,
+      totals: toQuoteTotals(breakdown),
       rushEnabled,
       notes,
+      companySnapshot: structuredClone(settings.profile),
     }
     setQuotes((prev) => [q, ...prev])
   }
@@ -129,11 +214,16 @@ export default function App() {
   const loadQuote = (q: SavedQuote) => {
     setClientName(q.clientName)
     setJobAddress(q.jobAddress)
-    setSelectedIds(q.selectedServiceIds)
     setRushEnabled(q.rushEnabled)
     setNotes(q.notes)
-    setArea(q.area)
-    if (q.geometry) setGeometryToLoad(q.geometry)
+    setLayers(
+      q.layers.map((l) => ({
+        ...l,
+        mapFeatureId: null,
+      })),
+    )
+    setActiveLayerId(q.layers[0]?.id ?? null)
+    setReloadToken((t) => t + 1)
     setQuotesOpen(false)
     setMobileOpen(true)
   }
@@ -142,25 +232,13 @@ export default function App() {
     return (
       <div className="flex min-h-screen items-center justify-center bg-ink px-6 text-cream">
         <div className="max-w-md space-y-3 rounded-lg border border-line bg-panel p-6">
-          <h1 className="font-display text-2xl">Mapbox token needed</h1>
+          <h1 className="text-2xl font-bold">Mapbox token needed</h1>
           <p className="text-sm text-cream/70">
             Create a file named <code className="text-amber">.env</code> in the project root:
           </p>
           <pre className="overflow-x-auto rounded-md bg-ink p-3 text-xs text-amber">
             VITE_MAPBOX_TOKEN=pk.your_token_here
           </pre>
-          <p className="text-sm text-cream/70">
-            Get a free token at{' '}
-            <a
-              className="text-amber underline"
-              href="https://account.mapbox.com/"
-              target="_blank"
-              rel="noreferrer"
-            >
-              account.mapbox.com
-            </a>
-            , then restart <code className="text-amber">npm run dev</code>.
-          </p>
         </div>
       </div>
     )
@@ -170,17 +248,18 @@ export default function App() {
     <div className="flex h-screen overflow-hidden bg-ink text-cream">
       <main className="relative min-w-0 flex-1">
         <MapView
-          key={clearNonce}
           token={TOKEN}
           drawTool={drawTool}
-          onAreaChange={setArea}
+          layers={layers}
+          activeLayerId={activeLayerId}
           onAddressChange={setJobAddress}
-          geometryToLoad={geometryToLoad}
-          areaLabel={area}
+          onFeaturesSync={reconcileFeatures}
+          onSelectFeature={selectFeature}
+          reloadToken={reloadToken}
         />
         <button
           type="button"
-          className="absolute bottom-4 right-4 z-20 rounded-md bg-amber px-4 py-2.5 text-sm font-semibold text-ink shadow-lg md:hidden"
+          className="absolute bottom-4 right-4 z-20 rounded-md bg-amber px-4 py-2.5 text-sm font-bold text-ink shadow-lg md:hidden"
           onClick={() => setMobileOpen(true)}
         >
           Quote · {breakdown.total > 0 ? `$${Math.round(breakdown.total)}` : 'Open'}
@@ -192,9 +271,9 @@ export default function App() {
         clientName={clientName}
         jobAddress={jobAddress}
         notes={notes}
-        selectedIds={selectedIds}
+        layers={layers}
+        activeLayerId={activeLayerId}
         rushEnabled={rushEnabled}
-        area={area}
         drive={drive}
         breakdown={breakdown}
         drawTool={drawTool}
@@ -205,7 +284,12 @@ export default function App() {
         onToggleService={toggleService}
         onRush={setRushEnabled}
         onDrawTool={setDrawTool}
-        onClearShape={clearShape}
+        onSelectLayer={setActiveLayerId}
+        onRenameLayer={(id, name) =>
+          setLayers((prev) => prev.map((l) => (l.id === id ? { ...l, name } : l)))
+        }
+        onDeleteLayer={deleteLayer}
+        onClearAll={clearAll}
         onOpenSettings={() => setSettingsOpen(true)}
         onSaveQuote={saveQuote}
         onPrint={() => window.print()}
@@ -233,11 +317,12 @@ export default function App() {
         clientName={clientName}
         jobAddress={jobAddress}
         notes={notes}
-        area={area}
+        layers={layers}
         drive={drive}
         breakdown={breakdown}
         rushEnabled={rushEnabled}
         homeAddress={settings.homeAddress}
+        profile={settings.profile}
       />
     </div>
   )

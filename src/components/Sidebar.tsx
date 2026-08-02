@@ -3,8 +3,8 @@ import { formatAcres, formatSqft } from '../lib/geo'
 import { formatMoney } from '../lib/pricing'
 import type {
   AppSettings,
-  AreaInfo,
   DriveInfo,
+  JobLayer,
   QuoteBreakdown,
   ServiceGroup,
 } from '../types'
@@ -15,9 +15,9 @@ interface SidebarProps {
   clientName: string
   jobAddress: string
   notes: string
-  selectedIds: string[]
+  layers: JobLayer[]
+  activeLayerId: string | null
   rushEnabled: boolean
-  area: AreaInfo
   drive: DriveInfo
   breakdown: QuoteBreakdown
   drawTool: DrawTool
@@ -28,7 +28,10 @@ interface SidebarProps {
   onToggleService: (id: string) => void
   onRush: (v: boolean) => void
   onDrawTool: (t: DrawTool) => void
-  onClearShape: () => void
+  onSelectLayer: (id: string) => void
+  onRenameLayer: (id: string, name: string) => void
+  onDeleteLayer: (id: string) => void
+  onClearAll: () => void
   onOpenSettings: () => void
   onSaveQuote: () => void
   onPrint: () => void
@@ -43,9 +46,9 @@ export function Sidebar({
   clientName,
   jobAddress,
   notes,
-  selectedIds,
+  layers,
+  activeLayerId,
   rushEnabled,
-  area,
   drive,
   breakdown,
   drawTool,
@@ -56,33 +59,37 @@ export function Sidebar({
   onToggleService,
   onRush,
   onDrawTool,
-  onClearShape,
+  onSelectLayer,
+  onRenameLayer,
+  onDeleteLayer,
+  onClearAll,
   onOpenSettings,
   onSaveQuote,
   onPrint,
   onShowQuotes,
   onCloseMobile,
 }: SidebarProps) {
+  const active = layers.find((l) => l.id === activeLayerId) ?? null
+  const selectedIds = active?.selectedServiceIds ?? []
+
   return (
     <aside
       className={`fixed inset-y-0 right-0 z-30 flex w-full max-w-md flex-col border-l border-line bg-panel text-cream shadow-2xl transition-transform duration-200 md:static md:z-0 md:max-w-[380px] md:translate-x-0 md:shadow-none ${
         mobileOpen ? 'translate-x-0' : 'translate-x-full md:translate-x-0'
       }`}
     >
-      <header className="flex items-start justify-between gap-3 border-b border-line px-4 py-4">
+      <header className="flex shrink-0 items-start justify-between gap-3 border-b border-line px-4 py-4">
         <div>
-          <p className="text-[11px] font-medium uppercase tracking-[0.14em] text-amber">
+          <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-amber">
             Drone Quote
           </p>
-          <h1 className="font-display text-xl leading-tight text-cream">
-            Job pricer
-          </h1>
+          <h1 className="text-xl font-bold leading-tight text-cream">Job pricer</h1>
         </div>
         <div className="flex items-center gap-1">
-          <button type="button" className="btn-ghost" onClick={onShowQuotes} title="Saved quotes">
+          <button type="button" className="btn-ghost" onClick={onShowQuotes}>
             Quotes
           </button>
-          <button type="button" className="btn-ghost" onClick={onOpenSettings} title="Settings">
+          <button type="button" className="btn-ghost" onClick={onOpenSettings}>
             Settings
           </button>
           <button
@@ -96,7 +103,7 @@ export function Sidebar({
         </div>
       </header>
 
-      <div className="flex-1 space-y-5 overflow-y-auto px-4 py-4">
+      <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-4 py-4">
         <section className="space-y-2">
           <label className="field-label">Client</label>
           <input
@@ -116,9 +123,9 @@ export function Sidebar({
 
         <section className="space-y-2">
           <div className="flex items-center justify-between">
-            <label className="field-label mb-0">Draw area</label>
-            <button type="button" className="text-xs text-amber hover:underline" onClick={onClearShape}>
-              Clear
+            <label className="field-label mb-0">Areas (layers)</label>
+            <button type="button" className="text-xs font-bold text-amber hover:underline" onClick={onClearAll}>
+              Clear all
             </button>
           </div>
           <div className="grid grid-cols-3 gap-2">
@@ -140,68 +147,125 @@ export function Sidebar({
             ))}
           </div>
           <p className="text-xs text-cream/55">
-            Box: two clicks. Polygon: click corners, double-click to close.
+            Draw another box/polygon to stack areas (e.g. property + roof). Services apply to the selected layer only.
           </p>
-          <div className="rounded-md border border-line bg-ink/40 px-3 py-2 text-sm tabular-nums">
-            <div className="flex justify-between">
-              <span className="text-cream/60">Area</span>
-              <span>{formatSqft(area.sqft)} sqft</span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-cream/60">Acres</span>
-              <span>{formatAcres(area.acres)}</span>
-            </div>
-          </div>
+
+          {layers.length === 0 ? (
+            <p className="rounded-md border border-dashed border-line px-3 py-3 text-xs text-cream/50">
+              No areas yet — use Box or Polygon on the map.
+            </p>
+          ) : (
+            <ul className="space-y-1.5">
+              {layers.map((layer) => {
+                const isActive = layer.id === activeLayerId
+                return (
+                  <li key={layer.id}>
+                    <button
+                      type="button"
+                      onClick={() => onSelectLayer(layer.id)}
+                      className={`w-full rounded-md border px-2.5 py-2 text-left transition ${
+                        isActive
+                          ? 'border-amber bg-amber/10'
+                          : 'border-line bg-ink/30 hover:border-amber/40'
+                      }`}
+                    >
+                      <div className="flex items-center gap-2">
+                        <span
+                          className="h-3 w-3 shrink-0 rounded-sm"
+                          style={{ background: layer.color }}
+                        />
+                        <input
+                          className="min-w-0 flex-1 bg-transparent text-sm font-bold outline-none"
+                          value={layer.name}
+                          onClick={(e) => e.stopPropagation()}
+                          onChange={(e) => onRenameLayer(layer.id, e.target.value)}
+                        />
+                        <button
+                          type="button"
+                          className="text-xs text-warn hover:underline"
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            onDeleteLayer(layer.id)
+                          }}
+                        >
+                          Del
+                        </button>
+                      </div>
+                      <div className="mt-1 pl-5 text-xs tabular-nums text-cream/55">
+                        {formatSqft(layer.area.sqft)} sqft · {formatAcres(layer.area.acres)} ac
+                        {layer.selectedServiceIds.length > 0 &&
+                          ` · ${layer.selectedServiceIds.length} service${layer.selectedServiceIds.length === 1 ? '' : 's'}`}
+                      </div>
+                    </button>
+                  </li>
+                )
+              })}
+            </ul>
+          )}
         </section>
 
-        {GROUPS.map((group) => {
-          const services = settings.services.filter((s) => s.enabled && s.group === group)
-          if (!services.length) return null
-          return (
-            <section key={group} className="space-y-2">
-              <h2 className="field-label">{GROUP_LABELS[group]}</h2>
-              <ul className="space-y-1.5">
-                {services.map((s) => {
-                  const checked = selectedIds.includes(s.id)
-                  const line = breakdown.lineItems.find((li) => li.serviceId === s.id)
-                  return (
-                    <li key={s.id}>
-                      <label className="flex cursor-pointer items-start gap-2.5 rounded-md border border-line bg-ink/30 px-2.5 py-2 hover:border-amber/40">
-                        <input
-                          type="checkbox"
-                          className="mt-1 accent-amber"
-                          checked={checked}
-                          onChange={() => onToggleService(s.id)}
-                        />
-                        <span className="min-w-0 flex-1">
-                          <span className="flex items-start justify-between gap-2">
-                            <span className="text-sm font-medium">{s.name}</span>
-                            {checked && line && (
-                              <span className="shrink-0 text-sm tabular-nums text-amber">
-                                {formatMoney(line.amount)}
+        {active ? (
+          <section className="space-y-2">
+            <h2 className="field-label">
+              Services for{' '}
+              <span className="text-cream" style={{ color: active.color }}>
+                {active.name}
+              </span>
+            </h2>
+            {GROUPS.map((group) => {
+              const services = settings.services.filter((s) => s.enabled && s.group === group)
+              if (!services.length) return null
+              return (
+                <div key={group} className="space-y-1.5">
+                  <h3 className="text-xs font-bold text-cream/45">{GROUP_LABELS[group]}</h3>
+                  <ul className="space-y-1.5">
+                    {services.map((s) => {
+                      const checked = selectedIds.includes(s.id)
+                      const line = breakdown.lineItems.find(
+                        (li) => li.layerId === active.id && li.serviceId === s.id,
+                      )
+                      return (
+                        <li key={s.id}>
+                          <label className="flex cursor-pointer items-start gap-2.5 rounded-md border border-line bg-ink/30 px-2.5 py-2 hover:border-amber/40">
+                            <input
+                              type="checkbox"
+                              className="mt-1 accent-amber"
+                              checked={checked}
+                              onChange={() => onToggleService(s.id)}
+                            />
+                            <span className="min-w-0 flex-1">
+                              <span className="flex items-start justify-between gap-2">
+                                <span className="text-sm font-bold">{s.name}</span>
+                                {checked && line && (
+                                  <span className="shrink-0 text-sm font-bold tabular-nums text-amber">
+                                    {formatMoney(line.amount)}
+                                  </span>
+                                )}
                               </span>
-                            )}
-                          </span>
-                          {s.description && (
-                            <span className="block text-xs text-cream/50">{s.description}</span>
-                          )}
-                          {checked && line && (
-                            <span className="mt-0.5 block text-[11px] text-cream/45">
-                              {line.detail}
+                              {s.description && (
+                                <span className="block text-xs text-cream/50">{s.description}</span>
+                              )}
+                              {checked && line && (
+                                <span className="mt-0.5 block text-[11px] text-cream/45">
+                                  {line.detail}
+                                </span>
+                              )}
                             </span>
-                          )}
-                        </span>
-                      </label>
-                    </li>
-                  )
-                })}
-              </ul>
-            </section>
-          )
-        })}
+                          </label>
+                        </li>
+                      )
+                    })}
+                  </ul>
+                </div>
+              )
+            })}
+          </section>
+        ) : (
+          <p className="text-xs text-cream/50">Select or draw an area to attach services.</p>
+        )}
 
         <section className="space-y-2">
-          <label className="flex cursor-pointer items-center gap-2 text-sm">
+          <label className="flex cursor-pointer items-center gap-2 text-sm font-bold">
             <input
               type="checkbox"
               className="accent-amber"
@@ -219,7 +283,22 @@ export function Sidebar({
           />
         </section>
 
+        {/* Detailed breakdown stays scrollable; sticky total is in the footer */}
         <section className="space-y-1.5 rounded-md border border-line bg-ink/50 px-3 py-3 text-sm">
+          {breakdown.lineItems.length > 0 && (
+            <ul className="mb-2 space-y-1 border-b border-line pb-2">
+              {breakdown.lineItems.map((li) => (
+                <li key={li.id} className="flex justify-between gap-2 text-xs">
+                  <span className="min-w-0 truncate text-cream/70">
+                    <span className="font-bold text-cream/90">{li.layerName}</span>
+                    {' · '}
+                    {li.name}
+                  </span>
+                  <span className="shrink-0 tabular-nums">{formatMoney(li.amount)}</span>
+                </li>
+              ))}
+            </ul>
+          )}
           <Row label="Services" value={formatMoney(breakdown.servicesSubtotal)} />
           <Row
             label={
@@ -229,41 +308,43 @@ export function Sidebar({
             }
             value={formatMoney(breakdown.driveFee)}
           />
-          {drive.error && (
-            <p className="text-xs text-warn">{drive.error}</p>
-          )}
+          {drive.error && <p className="text-xs text-warn">{drive.error}</p>}
           {breakdown.rushFee > 0 && (
             <Row label="Rush" value={formatMoney(breakdown.rushFee)} />
           )}
           {breakdown.discount > 0 && (
             <Row label="Discount" value={`−${formatMoney(breakdown.discount)}`} />
           )}
-          <div className="mt-2 flex items-baseline justify-between border-t border-line pt-2">
-            <span className="font-medium">Job total</span>
-            <span className="font-display text-2xl text-amber tabular-nums">
-              {formatMoney(breakdown.total)}
-            </span>
-          </div>
           {breakdown.flightMinutesHint != null && (
-            <p className="text-xs text-cream/50">
-              Rough mapping flight time: ~{breakdown.flightMinutesHint} min (hint only)
-            </p>
-          )}
-          {!settings.homeAddress && (
-            <p className="text-xs text-cream/50">
-              Tip: set home base in Settings for drive pricing.
+            <p className="pt-1 text-xs text-cream/50">
+              Rough mapping flight: ~{breakdown.flightMinutesHint} min
             </p>
           )}
         </section>
       </div>
 
-      <footer className="grid grid-cols-2 gap-2 border-t border-line p-4">
-        <button type="button" className="btn-secondary" onClick={onSaveQuote}>
-          Save quote
-        </button>
-        <button type="button" className="btn-primary" onClick={onPrint}>
-          Print / PDF
-        </button>
+      <footer className="shrink-0 border-t border-line bg-panel">
+        <div className="flex items-center justify-between gap-3 px-4 py-3">
+          <div>
+            <p className="text-[11px] font-bold uppercase tracking-wide text-cream/50">
+              Job total
+            </p>
+            {drive.error && (
+              <p className="max-w-[140px] truncate text-[10px] text-warn">{drive.error}</p>
+            )}
+          </div>
+          <p className="text-3xl font-bold tabular-nums text-amber">
+            {formatMoney(breakdown.total)}
+          </p>
+        </div>
+        <div className="grid grid-cols-2 gap-2 border-t border-line px-4 py-3">
+          <button type="button" className="btn-secondary" onClick={onSaveQuote}>
+            Save quote
+          </button>
+          <button type="button" className="btn-primary" onClick={onPrint}>
+            Print / PDF
+          </button>
+        </div>
       </footer>
     </aside>
   )
@@ -273,7 +354,7 @@ function Row({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex justify-between gap-3 tabular-nums">
       <span className="text-cream/60">{label}</span>
-      <span>{value}</span>
+      <span className="font-bold">{value}</span>
     </div>
   )
 }

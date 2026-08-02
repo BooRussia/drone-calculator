@@ -1,45 +1,93 @@
 import { formatAcres, formatSqft } from '../lib/geo'
 import { formatMoney } from '../lib/pricing'
-import type { AreaInfo, DriveInfo, QuoteBreakdown } from '../types'
+import type {
+  CompanyProfile,
+  DriveInfo,
+  JobLayer,
+  QuoteBreakdown,
+} from '../types'
 
 interface QuotePrintProps {
   clientName: string
   jobAddress: string
   notes: string
-  area: AreaInfo
+  layers: JobLayer[]
   drive: DriveInfo
   breakdown: QuoteBreakdown
   rushEnabled: boolean
   homeAddress: string
+  profile: CompanyProfile
 }
 
 export function QuotePrint({
   clientName,
   jobAddress,
   notes,
-  area,
+  layers,
   drive,
   breakdown,
   rushEnabled,
   homeAddress,
+  profile,
 }: QuotePrintProps) {
   return (
     <div id="quote-print" className="hidden print:block">
       <div className="mx-auto max-w-2xl p-8 text-black">
-        <header className="mb-6 border-b border-black/20 pb-4">
-          <p className="text-xs uppercase tracking-widest text-black/50">Drone job quote</p>
-          <h1 className="text-3xl font-bold">{clientName || 'Client quote'}</h1>
-          <p className="mt-1 text-sm">{jobAddress || 'Address TBD'}</p>
-          <p className="text-xs text-black/50">{new Date().toLocaleString()}</p>
+        <header className="mb-6 flex items-start justify-between gap-4 border-b border-black/20 pb-4">
+          <div className="flex items-start gap-3">
+            {profile.logoDataUrl && (
+              <img
+                src={profile.logoDataUrl}
+                alt=""
+                className="h-16 w-16 object-contain"
+              />
+            )}
+            <div>
+              <p className="text-xl font-bold">
+                {profile.companyName || 'Drone services quote'}
+              </p>
+              <div className="mt-1 space-y-0.5 text-xs text-black/60">
+                {profile.address && <p>{profile.address}</p>}
+                {profile.phone && <p>{profile.phone}</p>}
+                {profile.email && <p>{profile.email}</p>}
+                {profile.website && <p>{profile.website}</p>}
+              </div>
+            </div>
+          </div>
+          <div className="text-right text-xs text-black/50">
+            <p className="font-bold uppercase tracking-wide text-black/40">Quote</p>
+            <p>{new Date().toLocaleString()}</p>
+          </div>
         </header>
 
+        <section className="mb-4">
+          <p className="text-xs font-bold uppercase tracking-wide text-black/45">Prepared for</p>
+          <h1 className="text-2xl font-bold">{clientName || 'Client'}</h1>
+          <p className="text-sm">{jobAddress || 'Address TBD'}</p>
+        </section>
+
+        <section className="mb-4">
+          <p className="mb-2 text-xs font-bold uppercase tracking-wide text-black/45">
+            Areas
+          </p>
+          <ul className="space-y-1 text-sm">
+            {layers.map((layer) => (
+              <li key={layer.id} className="flex items-center gap-2">
+                <span
+                  className="inline-block h-2.5 w-2.5 rounded-sm"
+                  style={{ background: layer.color }}
+                />
+                <span className="font-bold">{layer.name}</span>
+                <span className="text-black/55">
+                  {formatSqft(layer.area.sqft)} sqft · {formatAcres(layer.area.acres)} acres
+                </span>
+              </li>
+            ))}
+            {layers.length === 0 && <li className="text-black/50">No areas drawn</li>}
+          </ul>
+        </section>
+
         <section className="mb-4 grid grid-cols-2 gap-3 text-sm">
-          <div>
-            <p className="text-black/50">Area</p>
-            <p>
-              {formatSqft(area.sqft)} sqft · {formatAcres(area.acres)} acres
-            </p>
-          </div>
           <div>
             <p className="text-black/50">Drive (round trip)</p>
             <p>
@@ -47,7 +95,7 @@ export function QuotePrint({
             </p>
           </div>
           {homeAddress && (
-            <div className="col-span-2">
+            <div>
               <p className="text-black/50">From</p>
               <p>{homeAddress}</p>
             </div>
@@ -57,15 +105,17 @@ export function QuotePrint({
         <table className="mb-4 w-full text-sm">
           <thead>
             <tr className="border-b border-black/20 text-left">
-              <th className="py-2 font-semibold">Service</th>
-              <th className="py-2 font-semibold">Detail</th>
-              <th className="py-2 text-right font-semibold">Amount</th>
+              <th className="py-2 font-bold">Area</th>
+              <th className="py-2 font-bold">Service</th>
+              <th className="py-2 font-bold">Detail</th>
+              <th className="py-2 text-right font-bold">Amount</th>
             </tr>
           </thead>
           <tbody>
             {breakdown.lineItems.map((li) => (
-              <tr key={li.serviceId} className="border-b border-black/10">
-                <td className="py-2 align-top">{li.name}</td>
+              <tr key={li.id} className="border-b border-black/10">
+                <td className="py-2 align-top">{li.layerName}</td>
+                <td className="py-2 align-top font-bold">{li.name}</td>
                 <td className="py-2 align-top text-black/60">{li.detail}</td>
                 <td className="py-2 align-top text-right tabular-nums">
                   {formatMoney(li.amount)}
@@ -73,7 +123,9 @@ export function QuotePrint({
               </tr>
             ))}
             <tr className="border-b border-black/10">
-              <td className="py-2">Drive</td>
+              <td className="py-2" colSpan={2}>
+                Drive
+              </td>
               <td className="py-2 text-black/60">
                 {drive.roundTripMiles.toFixed(1)} mi round trip
               </td>
@@ -83,7 +135,9 @@ export function QuotePrint({
             </tr>
             {rushEnabled && breakdown.rushFee > 0 && (
               <tr className="border-b border-black/10">
-                <td className="py-2">Rush</td>
+                <td className="py-2" colSpan={2}>
+                  Rush
+                </td>
                 <td className="py-2 text-black/60">Priority surcharge</td>
                 <td className="py-2 text-right tabular-nums">
                   {formatMoney(breakdown.rushFee)}
@@ -92,7 +146,9 @@ export function QuotePrint({
             )}
             {breakdown.discount > 0 && (
               <tr className="border-b border-black/10">
-                <td className="py-2">Discount</td>
+                <td className="py-2" colSpan={2}>
+                  Discount
+                </td>
                 <td className="py-2 text-black/60">—</td>
                 <td className="py-2 text-right tabular-nums">
                   −{formatMoney(breakdown.discount)}
@@ -103,7 +159,7 @@ export function QuotePrint({
         </table>
 
         <div className="flex items-baseline justify-between border-t border-black pt-3">
-          <span className="text-lg font-semibold">Total</span>
+          <span className="text-lg font-bold">Total</span>
           <span className="text-3xl font-bold tabular-nums">
             {formatMoney(breakdown.total)}
           </span>
@@ -111,7 +167,7 @@ export function QuotePrint({
 
         {notes && (
           <section className="mt-6 text-sm">
-            <p className="font-semibold">Notes</p>
+            <p className="font-bold">Notes</p>
             <p className="whitespace-pre-wrap text-black/70">{notes}</p>
           </section>
         )}

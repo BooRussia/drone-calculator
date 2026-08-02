@@ -1,4 +1,4 @@
-import type { AppSettings, ServiceDef } from '../types'
+import type { AppSettings, CompanyProfile, ServiceDef } from '../types'
 
 export const DEFAULT_SERVICES: ServiceDef[] = [
   {
@@ -156,6 +156,15 @@ export const DEFAULT_SERVICES: ServiceDef[] = [
   },
 ]
 
+export const DEFAULT_PROFILE: CompanyProfile = {
+  companyName: '',
+  phone: '',
+  email: '',
+  website: '',
+  address: '',
+  logoDataUrl: null,
+}
+
 export const DEFAULT_SETTINGS: AppSettings = {
   homeAddress: '',
   homeLng: null,
@@ -166,6 +175,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   rushPercent: 25,
   discountDollars: 0,
   services: DEFAULT_SERVICES,
+  profile: { ...DEFAULT_PROFILE },
 }
 
 export const GROUP_LABELS: Record<string, string> = {

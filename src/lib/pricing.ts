@@ -3,8 +3,10 @@ import type {
   AppSettings,
   AreaInfo,
   DriveInfo,
+  JobLayer,
   LineItem,
   QuoteBreakdown,
+  QuoteTotals,
   ServiceDef,
 } from '../types'
 
@@ -44,7 +46,11 @@ function unitLabel(service: ServiceDef): string {
   }
 }
 
-export function priceService(service: ServiceDef, area: AreaInfo): LineItem {
+export function priceService(
+  service: ServiceDef,
+  area: AreaInfo,
+  layer: JobLayer,
+): LineItem {
   const qty = areaForService(service, area)
   const mult = tierMultiplier(service, qty)
   const raw = service.unit === 'flat' ? service.rate : qty * service.rate * mult
@@ -67,6 +73,9 @@ export function priceService(service: ServiceDef, area: AreaInfo): LineItem {
   }
 
   return {
+    id: `${layer.id}:${service.id}`,
+    layerId: layer.id,
+    layerName: layer.name,
     serviceId: service.id,
     name: service.name,
     amount: roundMoney(amount),
@@ -74,26 +83,36 @@ export function priceService(service: ServiceDef, area: AreaInfo): LineItem {
   }
 }
 
+/** Price each layer’s selected services against that layer’s own area. */
 export function computeBreakdown(
   settings: AppSettings,
-  selectedIds: string[],
-  area: AreaInfo,
+  layers: JobLayer[],
   driveFee: number,
   rushEnabled: boolean,
 ): QuoteBreakdown {
-  const selected = settings.services.filter(
-    (s) => s.enabled && selectedIds.includes(s.id),
-  )
-  const lineItems = selected.map((s) => priceService(s, area))
+  const lineItems: LineItem[] = []
+  let totalAcres = 0
+  let hasMapping = false
+
+  for (const layer of layers) {
+    if (layer.area.sqft <= 0 && layer.selectedServiceIds.length === 0) continue
+    totalAcres += layer.area.acres
+    const selected = settings.services.filter(
+      (s) => s.enabled && layer.selectedServiceIds.includes(s.id),
+    )
+    for (const s of selected) {
+      if (s.group === 'mapping' && s.unit === 'acre') hasMapping = true
+      lineItems.push(priceService(s, layer.area, layer))
+    }
+  }
+
   const servicesSubtotal = roundMoney(lineItems.reduce((sum, li) => sum + li.amount, 0))
   const rushFee = rushEnabled
     ? roundMoney(servicesSubtotal * (settings.rushPercent / 100))
     : 0
   const discount = Math.min(settings.discountDollars, servicesSubtotal + driveFee + rushFee)
   const total = roundMoney(servicesSubtotal + driveFee + rushFee - discount)
-
-  const hasMapping = selected.some((s) => s.group === 'mapping' && s.unit === 'acre')
-  const flightMinutesHint = estimateFlightMinutes(area.acres, hasMapping)
+  const flightMinutesHint = estimateFlightMinutes(totalAcres, hasMapping)
 
   return {
     lineItems,
@@ -106,12 +125,23 @@ export function computeBreakdown(
   }
 }
 
+export function toQuoteTotals(breakdown: QuoteBreakdown): QuoteTotals {
+  return {
+    revenue: breakdown.total,
+    servicesSubtotal: breakdown.servicesSubtotal,
+    driveFee: breakdown.driveFee,
+    rushFee: breakdown.rushFee,
+    discount: breakdown.discount,
+    costEstimate: null,
+    profitEstimate: null,
+  }
+}
+
 export function computeDriveFee(
   settings: AppSettings,
   oneWayMiles: number,
   oneWayMinutes: number,
 ): number {
-  // Free radius applies each way → round-trip free miles = freeRadius * 2
   const freeRoundTrip = settings.freeRadiusMiles * 2
   const chargeableMiles = Math.max(0, oneWayMiles * 2 - freeRoundTrip)
 
@@ -120,7 +150,6 @@ export function computeDriveFee(
   }
 
   const roundTripHours = (oneWayMinutes * 2) / 60
-  // Approximate free time at ~30 mph average
   const freeHours = freeRoundTrip / 30
   const chargeableHours = Math.max(0, roundTripHours - freeHours)
   return roundMoney(chargeableHours * settings.driveRate)
