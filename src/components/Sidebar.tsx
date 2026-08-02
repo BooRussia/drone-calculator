@@ -131,23 +131,25 @@ export function Sidebar({
           <div className="grid grid-cols-3 gap-2">
             {(
               [
-                ['rectangle', 'Box'],
-                ['polygon', 'Polygon'],
-                ['select', 'Edit'],
+                ['rectangle', 'Box', 'R'],
+                ['polygon', 'Polygon', 'P'],
+                ['hand', 'Hand', 'H'],
               ] as const
-            ).map(([id, label]) => (
+            ).map(([id, label, key]) => (
               <button
                 key={id}
                 type="button"
                 className={`tool-btn ${drawTool === id ? 'tool-btn-active' : ''}`}
                 onClick={() => onDrawTool(id)}
+                title={`${label} (${key})`}
               >
-                {label}
+                <span className="block">{label}</span>
+                <span className="mt-0.5 block text-[10px] font-bold text-cream/45">{key}</span>
               </button>
             ))}
           </div>
           <p className="text-xs text-cream/55">
-            Draw another box/polygon to stack areas (e.g. property + roof). Services apply to the selected layer only.
+            Keep drawing to stack areas. Hand pans the map. Shortcuts: R box · P polygon · H hand.
           </p>
 
           {layers.length === 0 ? (

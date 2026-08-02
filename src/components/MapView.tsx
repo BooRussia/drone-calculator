@@ -4,6 +4,7 @@ import MapboxDraw from '@mapbox/mapbox-gl-draw'
 import MapboxGeocoder from '@mapbox/mapbox-gl-geocoder'
 import type { Feature, MultiPolygon, Polygon } from 'geojson'
 import { DrawRectangle } from '../lib/drawRectangle'
+import { DrawStatic } from '../lib/drawStatic'
 import { areaFromFeature, formatAcres, formatSqft } from '../lib/geo'
 import type { AreaInfo, JobLayer } from '../types'
 
@@ -11,7 +12,7 @@ import 'mapbox-gl/dist/mapbox-gl.css'
 import '@mapbox/mapbox-gl-draw/dist/mapbox-gl-draw.css'
 import '@mapbox/mapbox-gl-geocoder/dist/mapbox-gl-geocoder.css'
 
-export type DrawTool = 'polygon' | 'rectangle' | 'select'
+export type DrawTool = 'polygon' | 'rectangle' | 'hand'
 
 export interface MapFeatureSync {
   mapFeatureId: string
@@ -46,6 +47,7 @@ export function MapView({
   const mapRef = useRef<mapboxgl.Map | null>(null)
   const drawRef = useRef<MapboxDraw | null>(null)
   const layersRef = useRef(layers)
+  const drawToolRef = useRef(drawTool)
   const suppressSync = useRef(false)
 
   const onAddressChangeRef = useRef(onAddressChange)
@@ -54,6 +56,7 @@ export function MapView({
 
   useEffect(() => {
     layersRef.current = layers
+    drawToolRef.current = drawTool
     onAddressChangeRef.current = onAddressChange
     onFeaturesSyncRef.current = onFeaturesSync
     onSelectFeatureRef.current = onSelectFeature
@@ -73,10 +76,11 @@ export function MapView({
 
     const draw = new MapboxDraw({
       displayControlsDefault: false,
-      defaultMode: 'simple_select',
+      defaultMode: 'static',
       modes: {
         ...MapboxDraw.modes,
         draw_rectangle: DrawRectangle,
+        static: DrawStatic,
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
       } as any,
       styles: drawStyles(),
@@ -119,8 +123,19 @@ export function MapView({
       onFeaturesSyncRef.current(features)
     }
 
+    const reenterDrawMode = () => {
+      const tool = drawToolRef.current
+      // Defer so Draw can finish switching to simple_select first
+      window.requestAnimationFrame(() => {
+        window.setTimeout(() => {
+          if (!drawRef.current) return
+          if (tool === 'polygon') drawRef.current.changeMode('draw_polygon')
+          else if (tool === 'rectangle') drawRef.current.changeMode('draw_rectangle')
+        }, 0)
+      })
+    }
+
     map.on('draw.create', (e: { features: Feature[] }) => {
-      // Stamp color from next unused layer color hint via first new feature
       for (const f of e.features) {
         const id = String(f.id)
         const existing = layersRef.current.find((l) => l.mapFeatureId === id)
@@ -128,10 +143,16 @@ export function MapView({
         draw.setFeatureProperty(id, 'color', color)
       }
       sync()
+      // Stay in the same draw tool so you can stack another area immediately
+      if (drawToolRef.current === 'polygon' || drawToolRef.current === 'rectangle') {
+        reenterDrawMode()
+      }
     })
     map.on('draw.update', sync)
     map.on('draw.delete', sync)
     map.on('draw.selectionchange', (e: { features: Feature[] }) => {
+      if (drawToolRef.current === 'hand') return
+      if (drawToolRef.current === 'polygon' || drawToolRef.current === 'rectangle') return
       const f = e.features[0]
       if (f?.id != null) onSelectFeatureRef.current(String(f.id))
     })
@@ -148,10 +169,19 @@ export function MapView({
 
   useEffect(() => {
     const draw = drawRef.current
-    if (!draw) return
-    if (drawTool === 'polygon') draw.changeMode('draw_polygon')
-    else if (drawTool === 'rectangle') draw.changeMode('draw_rectangle')
-    else draw.changeMode('simple_select')
+    const map = mapRef.current
+    if (!draw || !map) return
+    map.dragPan.enable()
+    if (drawTool === 'polygon') {
+      map.getCanvas().style.cursor = 'crosshair'
+      draw.changeMode('draw_polygon')
+    } else if (drawTool === 'rectangle') {
+      map.getCanvas().style.cursor = 'crosshair'
+      draw.changeMode('draw_rectangle')
+    } else {
+      map.getCanvas().style.cursor = 'grab'
+      draw.changeMode('static')
+    }
   }, [drawTool])
 
   // Reload geometries from layers (open quote / clear)
@@ -201,18 +231,17 @@ export function MapView({
   const active = layers.find((l) => l.id === activeLayerId)
   const activeFeatureId = active?.mapFeatureId ?? null
 
-  // Highlight selection when active layer changes from sidebar
+  // Don't yank the tool into feature-edit while drawing or using the hand
   useEffect(() => {
+    if (drawTool !== 'hand') return
     const draw = drawRef.current
-    if (!draw || !activeFeatureId) return
-    const mode = draw.getMode?.() as string | undefined
-    if (mode === 'draw_polygon' || mode === 'draw_rectangle') return
+    if (!draw) return
     try {
-      draw.changeMode('simple_select', { featureIds: [activeFeatureId] })
+      draw.changeMode('static')
     } catch {
-      // ignore if feature missing mid-draw
+      // ignore
     }
-  }, [activeLayerId, activeFeatureId])
+  }, [activeLayerId, activeFeatureId, drawTool])
 
   return (
     <div className="relative h-full w-full">

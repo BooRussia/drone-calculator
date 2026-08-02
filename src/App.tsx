@@ -29,6 +29,35 @@ export default function App() {
   const [reloadToken, setReloadToken] = useState(0)
 
   useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement | null
+      if (
+        el &&
+        (el.tagName === 'INPUT' ||
+          el.tagName === 'TEXTAREA' ||
+          el.tagName === 'SELECT' ||
+          el.isContentEditable)
+      ) {
+        return
+      }
+      if (e.metaKey || e.ctrlKey || e.altKey) return
+      const key = e.key.toLowerCase()
+      if (key === 'p') {
+        e.preventDefault()
+        setDrawTool('polygon')
+      } else if (key === 'r') {
+        e.preventDefault()
+        setDrawTool('rectangle')
+      } else if (key === 'h') {
+        e.preventDefault()
+        setDrawTool('hand')
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+
+  useEffect(() => {
     saveSettings(settings)
   }, [settings])
 
