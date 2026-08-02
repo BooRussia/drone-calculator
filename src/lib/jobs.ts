@@ -49,6 +49,7 @@ export function emptyTotals(): QuoteTotals {
     driveFee: 0,
     rushFee: 0,
     discount: 0,
+    annualRevenue: null,
     costEstimate: null,
     profitEstimate: null,
   }

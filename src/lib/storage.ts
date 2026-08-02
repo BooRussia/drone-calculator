@@ -58,7 +58,10 @@ function normalizeQuote(raw: unknown): SavedQuote | null {
 
   let layers: JobLayer[] = []
   if (Array.isArray(q.layers) && q.layers.length) {
-    layers = q.layers as JobLayer[]
+    layers = (q.layers as JobLayer[]).map((l) => ({
+      ...l,
+      serviceRecurrence: l.serviceRecurrence ?? {},
+    }))
   } else {
     // Legacy: selectedServiceIds + area/geometry
     const area = (q.area as JobLayer['area']) ?? emptyArea()
@@ -72,6 +75,7 @@ function normalizeQuote(raw: unknown): SavedQuote | null {
         mapFeatureId: null,
         area: { ...area, geometry },
         selectedServiceIds: (q.selectedServiceIds as string[]) ?? [],
+        serviceRecurrence: {},
       },
     ]
   }
@@ -92,9 +96,27 @@ function normalizeQuote(raw: unknown): SavedQuote | null {
     jobAddress: (q.jobAddress as string) ?? '',
     layers,
     drive: q.drive as SavedQuote['drive'],
-    breakdown,
-    totals: totals ?? emptyTotals(),
+    breakdown: {
+      ...breakdown,
+      firstVisitTotal: breakdown.firstVisitTotal ?? breakdown.total,
+      annualServices: breakdown.annualServices ?? breakdown.servicesSubtotal,
+      annualDrive: breakdown.annualDrive ?? breakdown.driveFee,
+      annualTotal: breakdown.annualTotal ?? breakdown.total,
+      hasRecurring: breakdown.hasRecurring ?? false,
+      lineItems: (breakdown.lineItems ?? []).map((li) => ({
+        ...li,
+        recurrence: li.recurrence ?? 'once',
+        visitsPerYear: li.visitsPerYear ?? 1,
+        annualAmount: li.annualAmount ?? li.amount,
+      })),
+    },
+    totals: {
+      ...(totals ?? emptyTotals()),
+      annualRevenue: totals?.annualRevenue ?? null,
+    },
     rushEnabled: Boolean(q.rushEnabled),
+    recurringEnabled: Boolean(q.recurringEnabled),
+    defaultRecurrence: (q.defaultRecurrence as SavedQuote['defaultRecurrence']) ?? 'monthly',
     notes: (q.notes as string) ?? '',
     companySnapshot: mergeProfile(q.companySnapshot as CompanyProfile | undefined),
   }

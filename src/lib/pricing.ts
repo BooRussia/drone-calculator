@@ -1,4 +1,5 @@
 import { estimateFlightMinutes } from './geo'
+import { isOngoing, visitsPerYear } from './recurrence'
 import type {
   AppSettings,
   AreaInfo,
@@ -7,6 +8,7 @@ import type {
   LineItem,
   QuoteBreakdown,
   QuoteTotals,
+  RecurrencePreset,
   ServiceDef,
 } from '../types'
 
@@ -50,12 +52,14 @@ export function priceService(
   service: ServiceDef,
   area: AreaInfo,
   layer: JobLayer,
+  recurrence: RecurrencePreset,
 ): LineItem {
   const qty = areaForService(service, area)
   const mult = tierMultiplier(service, qty)
   const raw = service.unit === 'flat' ? service.rate : qty * service.rate * mult
   const withMin = Math.max(service.minimum, raw)
   const amount = withMin + service.processingFee
+  const vpy = visitsPerYear(recurrence)
 
   let detail = ''
   if (service.unit === 'flat') {
@@ -80,7 +84,20 @@ export function priceService(
     name: service.name,
     amount: roundMoney(amount),
     detail,
+    recurrence,
+    visitsPerYear: vpy,
+    annualAmount: roundMoney(amount * vpy),
   }
+}
+
+function resolveRecurrence(
+  layer: JobLayer,
+  serviceId: string,
+  recurringEnabled: boolean,
+  defaultRecurrence: RecurrencePreset,
+): RecurrencePreset {
+  if (!recurringEnabled) return 'once'
+  return layer.serviceRecurrence[serviceId] ?? defaultRecurrence
 }
 
 /** Price each layer’s selected services against that layer’s own area. */
@@ -89,6 +106,8 @@ export function computeBreakdown(
   layers: JobLayer[],
   driveFee: number,
   rushEnabled: boolean,
+  recurringEnabled: boolean,
+  defaultRecurrence: RecurrencePreset,
 ): QuoteBreakdown {
   const lineItems: LineItem[] = []
   let totalAcres = 0
@@ -102,7 +121,13 @@ export function computeBreakdown(
     )
     for (const s of selected) {
       if (s.group === 'mapping' && s.unit === 'acre') hasMapping = true
-      lineItems.push(priceService(s, layer.area, layer))
+      const recurrence = resolveRecurrence(
+        layer,
+        s.id,
+        recurringEnabled,
+        defaultRecurrence,
+      )
+      lineItems.push(priceService(s, layer.area, layer, recurrence))
     }
   }
 
@@ -114,6 +139,20 @@ export function computeBreakdown(
   const total = roundMoney(servicesSubtotal + driveFee + rushFee - discount)
   const flightMinutesHint = estimateFlightMinutes(totalAcres, hasMapping)
 
+  const annualServices = roundMoney(
+    lineItems.reduce((sum, li) => sum + li.annualAmount, 0),
+  )
+  // Assume trips bundle to the densest ongoing cadence (+ one-time services don't add visits)
+  const ongoingVisits = lineItems
+    .filter((li) => isOngoing(li.recurrence))
+    .map((li) => li.visitsPerYear)
+  const hasRecurring = ongoingVisits.length > 0
+  const estimatedVisitsPerYear = hasRecurring ? Math.max(...ongoingVisits) : 0
+  const annualDrive = roundMoney(driveFee * estimatedVisitsPerYear)
+  // Rush/discount applied to first visit only in the annual model for simplicity;
+  // annual total = annual services + annual drive
+  const annualTotal = roundMoney(annualServices + annualDrive)
+
   return {
     lineItems,
     servicesSubtotal,
@@ -122,6 +161,11 @@ export function computeBreakdown(
     discount: roundMoney(discount),
     total,
     flightMinutesHint,
+    firstVisitTotal: total,
+    annualServices,
+    annualDrive,
+    annualTotal,
+    hasRecurring,
   }
 }
 
@@ -132,6 +176,7 @@ export function toQuoteTotals(breakdown: QuoteBreakdown): QuoteTotals {
     driveFee: breakdown.driveFee,
     rushFee: breakdown.rushFee,
     discount: breakdown.discount,
+    annualRevenue: breakdown.hasRecurring ? breakdown.annualTotal : null,
     costEstimate: null,
     profitEstimate: null,
   }

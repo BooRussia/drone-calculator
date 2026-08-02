@@ -46,6 +46,7 @@ export function QuotesDrawer({ open, quotes, onClose, onLoad, onDelete }: Quotes
                           {q.layers?.length
                             ? ` · ${q.layers.length} area${q.layers.length === 1 ? '' : 's'}`
                             : ''}
+                          {q.recurringEnabled ? ' · recurring' : ''}
                         </p>
                       </div>
                       <p className="text-amber tabular-nums font-medium">

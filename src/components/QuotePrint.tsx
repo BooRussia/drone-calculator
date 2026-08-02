@@ -1,5 +1,6 @@
 import { formatAcres, formatSqft } from '../lib/geo'
 import { formatMoney } from '../lib/pricing'
+import { recurrenceLabel } from '../lib/recurrence'
 import type {
   CompanyProfile,
   DriveInfo,
@@ -15,6 +16,7 @@ interface QuotePrintProps {
   drive: DriveInfo
   breakdown: QuoteBreakdown
   rushEnabled: boolean
+  recurringEnabled: boolean
   homeAddress: string
   profile: CompanyProfile
 }
@@ -27,6 +29,7 @@ export function QuotePrint({
   drive,
   breakdown,
   rushEnabled,
+  recurringEnabled,
   homeAddress,
   profile,
 }: QuotePrintProps) {
@@ -55,7 +58,9 @@ export function QuotePrint({
             </div>
           </div>
           <div className="text-right text-xs text-black/50">
-            <p className="font-bold uppercase tracking-wide text-black/40">Quote</p>
+            <p className="font-bold uppercase tracking-wide text-black/40">
+              {recurringEnabled ? 'Recurring quote' : 'Quote'}
+            </p>
             <p>{new Date().toLocaleString()}</p>
           </div>
         </header>
@@ -107,8 +112,9 @@ export function QuotePrint({
             <tr className="border-b border-black/20 text-left">
               <th className="py-2 font-bold">Area</th>
               <th className="py-2 font-bold">Service</th>
+              <th className="py-2 font-bold">Schedule</th>
               <th className="py-2 font-bold">Detail</th>
-              <th className="py-2 text-right font-bold">Amount</th>
+              <th className="py-2 text-right font-bold">Per visit</th>
             </tr>
           </thead>
           <tbody>
@@ -116,6 +122,14 @@ export function QuotePrint({
               <tr key={li.id} className="border-b border-black/10">
                 <td className="py-2 align-top">{li.layerName}</td>
                 <td className="py-2 align-top font-bold">{li.name}</td>
+                <td className="py-2 align-top text-black/70">
+                  {recurrenceLabel(li.recurrence)}
+                  {li.recurrence !== 'once' && (
+                    <span className="block text-xs text-black/45">
+                      ~{li.visitsPerYear}/yr · {formatMoney(li.annualAmount)}/yr
+                    </span>
+                  )}
+                </td>
                 <td className="py-2 align-top text-black/60">{li.detail}</td>
                 <td className="py-2 align-top text-right tabular-nums">
                   {formatMoney(li.amount)}
@@ -123,7 +137,7 @@ export function QuotePrint({
               </tr>
             ))}
             <tr className="border-b border-black/10">
-              <td className="py-2" colSpan={2}>
+              <td className="py-2" colSpan={3}>
                 Drive
               </td>
               <td className="py-2 text-black/60">
@@ -135,7 +149,7 @@ export function QuotePrint({
             </tr>
             {rushEnabled && breakdown.rushFee > 0 && (
               <tr className="border-b border-black/10">
-                <td className="py-2" colSpan={2}>
+                <td className="py-2" colSpan={3}>
                   Rush
                 </td>
                 <td className="py-2 text-black/60">Priority surcharge</td>
@@ -146,7 +160,7 @@ export function QuotePrint({
             )}
             {breakdown.discount > 0 && (
               <tr className="border-b border-black/10">
-                <td className="py-2" colSpan={2}>
+                <td className="py-2" colSpan={3}>
                   Discount
                 </td>
                 <td className="py-2 text-black/60">—</td>
@@ -159,11 +173,31 @@ export function QuotePrint({
         </table>
 
         <div className="flex items-baseline justify-between border-t border-black pt-3">
-          <span className="text-lg font-bold">Total</span>
+          <span className="text-lg font-bold">
+            {breakdown.hasRecurring ? 'First visit total' : 'Total'}
+          </span>
           <span className="text-3xl font-bold tabular-nums">
             {formatMoney(breakdown.total)}
           </span>
         </div>
+
+        {breakdown.hasRecurring && (
+          <div className="mt-4 rounded border border-black/15 p-3 text-sm">
+            <p className="font-bold">Estimated annual</p>
+            <div className="mt-1 flex justify-between">
+              <span className="text-black/60">Services</span>
+              <span className="tabular-nums">{formatMoney(breakdown.annualServices)}</span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-black/60">Drive (bundled estimate)</span>
+              <span className="tabular-nums">{formatMoney(breakdown.annualDrive)}</span>
+            </div>
+            <div className="mt-1 flex justify-between border-t border-black/10 pt-1 font-bold">
+              <span>Annual total</span>
+              <span className="tabular-nums">{formatMoney(breakdown.annualTotal)}</span>
+            </div>
+          </div>
+        )}
 
         {notes && (
           <section className="mt-6 text-sm">
@@ -174,6 +208,7 @@ export function QuotePrint({
 
         <p className="mt-8 text-xs text-black/40">
           Estimate only. Final price may change with airspace, weather, access, or scope.
+          Recurring annual totals assume listed cadences and bundled drive trips at the densest schedule.
         </p>
       </div>
     </div>

@@ -8,7 +8,13 @@ import { fetchDriveInfo } from './lib/drive'
 import { createLayer, nextLayerColor, primaryCentroid } from './lib/layers'
 import { computeBreakdown, emptyDrive, toQuoteTotals } from './lib/pricing'
 import { loadQuotes, loadSettings, saveQuotes, saveSettings } from './lib/storage'
-import type { AppSettings, DriveInfo, JobLayer, SavedQuote } from './types'
+import type {
+  AppSettings,
+  DriveInfo,
+  JobLayer,
+  RecurrencePreset,
+  SavedQuote,
+} from './types'
 
 const TOKEN = import.meta.env.VITE_MAPBOX_TOKEN as string | undefined
 
@@ -21,6 +27,9 @@ export default function App() {
   const [layers, setLayers] = useState<JobLayer[]>([])
   const [activeLayerId, setActiveLayerId] = useState<string | null>(null)
   const [rushEnabled, setRushEnabled] = useState(false)
+  const [recurringEnabled, setRecurringEnabled] = useState(false)
+  const [defaultRecurrence, setDefaultRecurrence] =
+    useState<RecurrencePreset>('monthly')
   const [drive, setDrive] = useState<DriveInfo>(emptyDrive)
   const [drawTool, setDrawTool] = useState<DrawTool>('rectangle')
   const [settingsOpen, setSettingsOpen] = useState(false)
@@ -116,8 +125,16 @@ export default function App() {
   ])
 
   const breakdown = useMemo(
-    () => computeBreakdown(settings, layers, drive.fee, rushEnabled),
-    [settings, layers, drive.fee, rushEnabled],
+    () =>
+      computeBreakdown(
+        settings,
+        layers,
+        drive.fee,
+        rushEnabled,
+        recurringEnabled,
+        defaultRecurrence,
+      ),
+    [settings, layers, drive.fee, rushEnabled, recurringEnabled, defaultRecurrence],
   )
 
   const reconcileFeatures = useCallback((features: MapFeatureSync[]) => {
@@ -181,16 +198,73 @@ export default function App() {
         prev.map((l) => {
           if (l.id !== activeLayerId) return l
           const has = l.selectedServiceIds.includes(serviceId)
+          if (has) {
+            const { [serviceId]: _, ...rest } = l.serviceRecurrence
+            return {
+              ...l,
+              selectedServiceIds: l.selectedServiceIds.filter((id) => id !== serviceId),
+              serviceRecurrence: rest,
+            }
+          }
           return {
             ...l,
-            selectedServiceIds: has
-              ? l.selectedServiceIds.filter((id) => id !== serviceId)
-              : [...l.selectedServiceIds, serviceId],
+            selectedServiceIds: [...l.selectedServiceIds, serviceId],
+            serviceRecurrence: {
+              ...l.serviceRecurrence,
+              [serviceId]: recurringEnabled ? defaultRecurrence : 'once',
+            },
           }
         }),
       )
     },
+    [activeLayerId, recurringEnabled, defaultRecurrence],
+  )
+
+  const setServiceRecurrence = useCallback(
+    (serviceId: string, recurrence: RecurrencePreset) => {
+      if (!activeLayerId) return
+      setLayers((prev) =>
+        prev.map((l) =>
+          l.id === activeLayerId
+            ? {
+                ...l,
+                serviceRecurrence: { ...l.serviceRecurrence, [serviceId]: recurrence },
+              }
+            : l,
+        ),
+      )
+    },
     [activeLayerId],
+  )
+
+  const applyDefaultRecurrenceToAll = useCallback(() => {
+    setLayers((prev) =>
+      prev.map((l) => {
+        const next: Record<string, RecurrencePreset> = { ...l.serviceRecurrence }
+        for (const sid of l.selectedServiceIds) {
+          next[sid] = defaultRecurrence
+        }
+        return { ...l, serviceRecurrence: next }
+      }),
+    )
+  }, [defaultRecurrence])
+
+  const setRecurring = useCallback(
+    (on: boolean) => {
+      setRecurringEnabled(on)
+      if (!on) return
+      // Seed missing cadences when turning recurring on
+      setLayers((prev) =>
+        prev.map((l) => {
+          const next = { ...l.serviceRecurrence }
+          for (const sid of l.selectedServiceIds) {
+            if (!next[sid] || next[sid] === 'once') next[sid] = defaultRecurrence
+          }
+          return { ...l, serviceRecurrence: next }
+        }),
+      )
+    },
+    [defaultRecurrence],
   )
 
   const selectFeature = useCallback((mapFeatureId: string) => {
@@ -236,6 +310,8 @@ export default function App() {
       breakdown,
       totals: toQuoteTotals(breakdown),
       rushEnabled,
+      recurringEnabled,
+      defaultRecurrence,
       notes,
       companySnapshot: structuredClone(settings.profile),
     }
@@ -246,11 +322,14 @@ export default function App() {
     setClientName(q.clientName)
     setJobAddress(q.jobAddress)
     setRushEnabled(q.rushEnabled)
+    setRecurringEnabled(Boolean(q.recurringEnabled))
+    setDefaultRecurrence(q.defaultRecurrence ?? 'monthly')
     setNotes(q.notes)
     setLayers(
       q.layers.map((l) => ({
         ...l,
         mapFeatureId: null,
+        serviceRecurrence: l.serviceRecurrence ?? {},
       })),
     )
     setActiveLayerId(q.layers[0]?.id ?? null)
@@ -305,6 +384,8 @@ export default function App() {
         layers={layers}
         activeLayerId={activeLayerId}
         rushEnabled={rushEnabled}
+        recurringEnabled={recurringEnabled}
+        defaultRecurrence={defaultRecurrence}
         drive={drive}
         breakdown={breakdown}
         drawTool={drawTool}
@@ -313,6 +394,10 @@ export default function App() {
         onJobAddress={setJobAddress}
         onNotes={setNotes}
         onToggleService={toggleService}
+        onServiceRecurrence={setServiceRecurrence}
+        onRecurring={setRecurring}
+        onDefaultRecurrence={setDefaultRecurrence}
+        onApplyDefaultRecurrence={applyDefaultRecurrenceToAll}
         onRush={setRushEnabled}
         onDrawTool={setDrawTool}
         onSelectLayer={setActiveLayerId}
@@ -352,6 +437,7 @@ export default function App() {
         drive={drive}
         breakdown={breakdown}
         rushEnabled={rushEnabled}
+        recurringEnabled={recurringEnabled}
         homeAddress={settings.homeAddress}
         profile={settings.profile}
       />

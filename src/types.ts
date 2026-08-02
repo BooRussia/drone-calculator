@@ -1,3 +1,14 @@
+export type RecurrencePreset =
+  | 'once'
+  | 'every_3_days'
+  | 'weekly'
+  | 'biweekly'
+  | 'monthly'
+  | 'every_2_months'
+  | 'quarterly'
+  | 'semiannual'
+  | 'annual'
+
 export type ServiceUnit = 'sqft' | 'acre' | 'flat' | 'hour'
 export type ServiceGroup = 'residential' | 'mapping' | 'addons'
 
@@ -63,6 +74,8 @@ export interface JobLayer {
   mapFeatureId: string | null
   area: AreaInfo
   selectedServiceIds: string[]
+  /** Per-service cadence when the job is marked recurring. */
+  serviceRecurrence: Record<string, RecurrencePreset>
 }
 
 export interface DriveInfo {
@@ -83,6 +96,9 @@ export interface LineItem {
   name: string
   amount: number
   detail: string
+  recurrence: RecurrencePreset
+  visitsPerYear: number
+  annualAmount: number
 }
 
 export interface QuoteBreakdown {
@@ -93,6 +109,14 @@ export interface QuoteBreakdown {
   discount: number
   total: number
   flightMinutesHint: number | null
+  /** First-visit style total (same as total). */
+  firstVisitTotal: number
+  /** Estimated yearly services revenue from cadences. */
+  annualServices: number
+  /** Estimated yearly drive using densest ongoing cadence (bundled trips). */
+  annualDrive: number
+  annualTotal: number
+  hasRecurring: boolean
 }
 
 /** Aggregatable totals for future revenue / profit dashboards. */
@@ -102,6 +126,8 @@ export interface QuoteTotals {
   driveFee: number
   rushFee: number
   discount: number
+  /** Annualized estimate when recurring services exist. */
+  annualRevenue: number | null
   /** Reserved for future cost tracking. */
   costEstimate: number | null
   /** Reserved for future margin tracking. */
@@ -120,6 +146,8 @@ export interface SavedQuote {
   breakdown: QuoteBreakdown
   totals: QuoteTotals
   rushEnabled: boolean
+  recurringEnabled: boolean
+  defaultRecurrence: RecurrencePreset
   notes: string
   /** Company info as printed on this quote. */
   companySnapshot: CompanyProfile

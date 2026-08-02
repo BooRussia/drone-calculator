@@ -2,11 +2,13 @@ import { useEffect, useRef, useState } from 'react'
 import { GROUP_LABELS } from '../lib/defaults'
 import { formatAcres, formatSqft } from '../lib/geo'
 import { formatMoney } from '../lib/pricing'
+import { RECURRENCE_OPTIONS, recurrenceShort } from '../lib/recurrence'
 import type {
   AppSettings,
   DriveInfo,
   JobLayer,
   QuoteBreakdown,
+  RecurrencePreset,
   ServiceGroup,
 } from '../types'
 import type { DrawTool } from './MapView'
@@ -19,6 +21,8 @@ interface SidebarProps {
   layers: JobLayer[]
   activeLayerId: string | null
   rushEnabled: boolean
+  recurringEnabled: boolean
+  defaultRecurrence: RecurrencePreset
   drive: DriveInfo
   breakdown: QuoteBreakdown
   drawTool: DrawTool
@@ -27,6 +31,10 @@ interface SidebarProps {
   onJobAddress: (v: string) => void
   onNotes: (v: string) => void
   onToggleService: (id: string) => void
+  onServiceRecurrence: (serviceId: string, recurrence: RecurrencePreset) => void
+  onRecurring: (on: boolean) => void
+  onDefaultRecurrence: (v: RecurrencePreset) => void
+  onApplyDefaultRecurrence: () => void
   onRush: (v: boolean) => void
   onDrawTool: (t: DrawTool) => void
   onSelectLayer: (id: string) => void
@@ -50,6 +58,8 @@ export function Sidebar({
   layers,
   activeLayerId,
   rushEnabled,
+  recurringEnabled,
+  defaultRecurrence,
   drive,
   breakdown,
   drawTool,
@@ -58,6 +68,10 @@ export function Sidebar({
   onJobAddress,
   onNotes,
   onToggleService,
+  onServiceRecurrence,
+  onRecurring,
+  onDefaultRecurrence,
+  onApplyDefaultRecurrence,
   onRush,
   onDrawTool,
   onSelectLayer,
@@ -260,6 +274,44 @@ export function Sidebar({
           )}
         </section>
 
+        <section className="space-y-2 rounded-md border border-line bg-ink/40 px-3 py-3">
+          <label className="flex cursor-pointer items-center justify-between gap-2">
+            <span className="text-sm font-bold">Recurring job</span>
+            <input
+              type="checkbox"
+              className="accent-amber scale-110"
+              checked={recurringEnabled}
+              onChange={(e) => onRecurring(e.target.checked)}
+            />
+          </label>
+          {recurringEnabled && (
+            <div className="space-y-2 border-t border-line pt-2">
+              <p className="text-xs text-cream/55">
+                Set how often each service repeats — e.g. photos every 2 months, mapping every 6.
+              </p>
+              <label className="field-label">Default for new services</label>
+              <select
+                className="field"
+                value={defaultRecurrence}
+                onChange={(e) => onDefaultRecurrence(e.target.value as RecurrencePreset)}
+              >
+                {RECURRENCE_OPTIONS.filter((o) => o.id !== 'once').map((o) => (
+                  <option key={o.id} value={o.id}>
+                    {o.label}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                className="btn-secondary w-full py-1.5 text-xs"
+                onClick={onApplyDefaultRecurrence}
+              >
+                Apply default to all selected services
+              </button>
+            </div>
+          )}
+        </section>
+
         {active ? (
           <section className="space-y-2">
             <h2 className="field-label">
@@ -280,34 +332,70 @@ export function Sidebar({
                       const line = breakdown.lineItems.find(
                         (li) => li.layerId === active.id && li.serviceId === s.id,
                       )
+                      const cadence =
+                        active.serviceRecurrence[s.id] ??
+                        (recurringEnabled ? defaultRecurrence : 'once')
                       return (
                         <li key={s.id}>
-                          <label className="flex cursor-pointer items-start gap-2.5 rounded-md border border-line bg-ink/30 px-2.5 py-2 hover:border-amber/40">
-                            <input
-                              type="checkbox"
-                              className="mt-1 accent-amber"
-                              checked={checked}
-                              onChange={() => onToggleService(s.id)}
-                            />
-                            <span className="min-w-0 flex-1">
-                              <span className="flex items-start justify-between gap-2">
-                                <span className="text-sm font-bold">{s.name}</span>
+                          <div className="rounded-md border border-line bg-ink/30 px-2.5 py-2 hover:border-amber/40">
+                            <label className="flex cursor-pointer items-start gap-2.5">
+                              <input
+                                type="checkbox"
+                                className="mt-1 accent-amber"
+                                checked={checked}
+                                onChange={() => onToggleService(s.id)}
+                              />
+                              <span className="min-w-0 flex-1">
+                                <span className="flex items-start justify-between gap-2">
+                                  <span className="text-sm font-bold">{s.name}</span>
+                                  {checked && line && (
+                                    <span className="shrink-0 text-sm font-bold tabular-nums text-amber">
+                                      {formatMoney(line.amount)}
+                                      <span className="text-cream/45">/visit</span>
+                                    </span>
+                                  )}
+                                </span>
+                                {s.description && (
+                                  <span className="block text-xs text-cream/50">
+                                    {s.description}
+                                  </span>
+                                )}
                                 {checked && line && (
-                                  <span className="shrink-0 text-sm font-bold tabular-nums text-amber">
-                                    {formatMoney(line.amount)}
+                                  <span className="mt-0.5 block text-[11px] text-cream/45">
+                                    {line.detail}
                                   </span>
                                 )}
                               </span>
-                              {s.description && (
-                                <span className="block text-xs text-cream/50">{s.description}</span>
-                              )}
-                              {checked && line && (
-                                <span className="mt-0.5 block text-[11px] text-cream/45">
-                                  {line.detail}
-                                </span>
-                              )}
-                            </span>
-                          </label>
+                            </label>
+                            {checked && recurringEnabled && (
+                              <div className="mt-2 pl-6">
+                                <label className="field-label mb-1">Repeat</label>
+                                <select
+                                  className="field py-1.5 text-xs"
+                                  value={cadence}
+                                  onChange={(e) =>
+                                    onServiceRecurrence(
+                                      s.id,
+                                      e.target.value as RecurrencePreset,
+                                    )
+                                  }
+                                  onClick={(e) => e.stopPropagation()}
+                                >
+                                  {RECURRENCE_OPTIONS.map((o) => (
+                                    <option key={o.id} value={o.id}>
+                                      {o.label}
+                                    </option>
+                                  ))}
+                                </select>
+                                {line && line.recurrence !== 'once' && (
+                                  <p className="mt-1 text-[11px] text-cream/50">
+                                    ~{line.visitsPerYear}/yr ·{' '}
+                                    {formatMoney(line.annualAmount)}/yr
+                                  </p>
+                                )}
+                              </div>
+                            )}
+                          </div>
                         </li>
                       )
                     })}
@@ -349,13 +437,16 @@ export function Sidebar({
                     <span className="font-bold text-cream/90">{li.layerName}</span>
                     {' · '}
                     {li.name}
+                    {recurringEnabled && (
+                      <span className="text-cream/45"> · {recurrenceShort(li.recurrence)}</span>
+                    )}
                   </span>
                   <span className="shrink-0 tabular-nums">{formatMoney(li.amount)}</span>
                 </li>
               ))}
             </ul>
           )}
-          <Row label="Services" value={formatMoney(breakdown.servicesSubtotal)} />
+          <Row label="Services (per visit)" value={formatMoney(breakdown.servicesSubtotal)} />
           <Row
             label={
               drive.loading
@@ -371,6 +462,16 @@ export function Sidebar({
           {breakdown.discount > 0 && (
             <Row label="Discount" value={`−${formatMoney(breakdown.discount)}`} />
           )}
+          {breakdown.hasRecurring && (
+            <div className="mt-2 space-y-1 border-t border-line pt-2">
+              <Row label="Est. services / yr" value={formatMoney(breakdown.annualServices)} />
+              <Row label="Est. drive / yr" value={formatMoney(breakdown.annualDrive)} />
+              <Row label="Est. annual" value={formatMoney(breakdown.annualTotal)} />
+              <p className="text-[11px] text-cream/45">
+                Drive/yr uses densest schedule (assumes trips can bundle).
+              </p>
+            </div>
+          )}
           {breakdown.flightMinutesHint != null && (
             <p className="pt-1 text-xs text-cream/50">
               Rough mapping flight: ~{breakdown.flightMinutesHint} min
@@ -383,8 +484,13 @@ export function Sidebar({
         <div className="flex items-center justify-between gap-3 px-4 py-3">
           <div>
             <p className="text-[11px] font-bold uppercase tracking-wide text-cream/50">
-              Job total
+              {breakdown.hasRecurring ? 'First visit' : 'Job total'}
             </p>
+            {breakdown.hasRecurring && (
+              <p className="text-[11px] font-bold text-cream/55">
+                ~{formatMoney(breakdown.annualTotal)}/yr
+              </p>
+            )}
             {drive.error && (
               <p className="max-w-[140px] truncate text-[10px] text-warn">{drive.error}</p>
             )}

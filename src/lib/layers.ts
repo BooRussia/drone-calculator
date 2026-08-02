@@ -32,6 +32,7 @@ export function createLayer(partial?: Partial<JobLayer> & { existingCount?: numb
     mapFeatureId: partial?.mapFeatureId ?? null,
     area: partial?.area ?? emptyArea(),
     selectedServiceIds: partial?.selectedServiceIds ?? [],
+    serviceRecurrence: partial?.serviceRecurrence ?? {},
   }
 }
 
