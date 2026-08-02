@@ -43,6 +43,7 @@ interface SidebarProps {
   onClearAll: () => void
   onOpenSettings: () => void
   onSaveQuote: () => void
+  onShare: () => void
   onPrint: () => void
   onShowQuotes: () => void
   onCloseMobile: () => void
@@ -80,6 +81,7 @@ export function Sidebar({
   onClearAll,
   onOpenSettings,
   onSaveQuote,
+  onShare,
   onPrint,
   onShowQuotes,
   onCloseMobile,
@@ -503,7 +505,14 @@ export function Sidebar({
           <button type="button" className="btn-secondary" onClick={onSaveQuote}>
             Save quote
           </button>
-          <button type="button" className="btn-primary" onClick={onPrint}>
+          <button type="button" className="btn-primary" onClick={onShare}>
+            Share / e-sign
+          </button>
+          <button
+            type="button"
+            className="btn-ghost col-span-2 border border-line"
+            onClick={onPrint}
+          >
             Print / PDF
           </button>
         </div>

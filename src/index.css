@@ -146,3 +146,385 @@
     background: white;
   }
 }
+
+/* Public e-sign page (Anchor-inspired) */
+.sign-page {
+  min-height: 100%;
+  background: #0b1120;
+  color: #e2e8f0;
+  font-family: var(--font-sans);
+}
+
+.pq-header {
+  text-align: center;
+  padding: 28px 20px 8px;
+}
+
+.pq-logo {
+  max-height: 56px;
+  max-width: 180px;
+  object-fit: contain;
+  margin: 0 auto 10px;
+  display: block;
+}
+
+.pq-company {
+  font-size: 1.35rem;
+  font-weight: 700;
+  color: #f8fafc;
+  margin: 0;
+}
+
+.pq-rule {
+  border: 0;
+  border-top: 1px solid #334155;
+  margin: 16px auto 0;
+  max-width: 80px;
+}
+
+.sg-wrap,
+.pq-wrap {
+  max-width: 520px;
+  margin: 0 auto;
+  padding: 12px 20px 40px;
+}
+
+.pq-eyebrow {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #94a3b8;
+}
+
+.pq-price {
+  font-size: 2.4rem;
+  font-weight: 700;
+  color: #f0a202;
+  margin: 6px 0 8px;
+  font-variant-numeric: tabular-nums;
+}
+
+.pq-prepared {
+  font-size: 0.95rem;
+  color: #cbd5e1;
+  margin-bottom: 12px;
+}
+
+.pq-card {
+  background: #111827;
+  border: 1px solid #1f2937;
+  border-radius: 12px;
+  padding: 14px 16px;
+  margin: 12px 0;
+}
+
+.pq-card-title {
+  font-size: 0.8rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #94a3b8;
+  margin: 0 0 10px;
+}
+
+.pq-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 0;
+  border-bottom: 1px solid #1f2937;
+  font-size: 0.9rem;
+}
+
+.pq-row:last-child {
+  border-bottom: 0;
+}
+
+.pq-row-label {
+  color: #cbd5e1;
+}
+
+.pq-sched {
+  color: #64748b;
+  font-size: 0.8rem;
+}
+
+.pq-row-value {
+  font-weight: 700;
+  color: #f8fafc;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.pq-meta {
+  font-size: 0.8rem;
+  color: #64748b;
+  margin-top: 14px;
+  line-height: 1.5;
+}
+
+.pq-notes {
+  margin: 0;
+  white-space: pre-wrap;
+  color: #cbd5e1;
+  font-size: 0.9rem;
+}
+
+.pq-contact {
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid #1f2937;
+}
+
+.pq-contact-title {
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: #94a3b8;
+  margin-bottom: 8px;
+}
+
+.pq-contact-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.pq-contact-list a {
+  color: #f0a202;
+  text-decoration: none;
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+
+.sg-signbox {
+  background: #111827;
+  border: 1px solid #1f2937;
+  border-radius: 14px;
+  padding: 18px 16px;
+  margin-top: 8px;
+}
+
+.sg-signbox-title {
+  font-size: 1.15rem;
+  font-weight: 700;
+  color: #f8fafc;
+}
+
+.sg-signbox-sub {
+  font-size: 0.85rem;
+  color: #94a3b8;
+  margin: 6px 0 14px;
+  line-height: 1.45;
+}
+
+.sg-field {
+  margin-bottom: 12px;
+}
+
+.sg-label {
+  display: block;
+  font-size: 0.7rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #94a3b8;
+  margin-bottom: 6px;
+}
+
+.sg-input {
+  width: 100%;
+  border-radius: 8px;
+  border: 1px solid #334155;
+  background: #0b1120;
+  color: #f8fafc;
+  padding: 0.65rem 0.75rem;
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.sg-canvas-wrap {
+  position: relative;
+  border-radius: 10px;
+  border: 1px solid #334155;
+  background: #f8fafc;
+  overflow: hidden;
+}
+
+.sg-canvas {
+  display: block;
+  width: 100%;
+  height: 160px;
+  touch-action: none;
+  cursor: crosshair;
+}
+
+.sg-canvas-base {
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  bottom: 28px;
+  border-bottom: 1px solid #cbd5e1;
+  pointer-events: none;
+}
+
+.sg-canvas-hint {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #94a3b8;
+  font-size: 0.9rem;
+  pointer-events: none;
+}
+
+.sg-canvas-clear {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  border: 0;
+  background: #e2e8f0;
+  color: #334155;
+  font-size: 0.7rem;
+  font-weight: 700;
+  border-radius: 6px;
+  padding: 4px 8px;
+  cursor: pointer;
+}
+
+.sg-consent {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  font-size: 0.8rem;
+  color: #cbd5e1;
+  margin: 12px 0;
+  line-height: 1.4;
+}
+
+.sg-consent input {
+  margin-top: 3px;
+  accent-color: #f0a202;
+}
+
+.sg-btn {
+  width: 100%;
+  border: 0;
+  border-radius: 999px;
+  background: #f0a202;
+  color: #0b1120;
+  font-weight: 700;
+  font-size: 0.95rem;
+  padding: 0.85rem 1rem;
+  cursor: pointer;
+}
+
+.sg-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.sg-legal {
+  margin-top: 10px;
+  font-size: 0.7rem;
+  color: #64748b;
+  line-height: 1.4;
+}
+
+.sg-formerr {
+  background: rgba(240, 113, 103, 0.15);
+  border: 1px solid rgba(240, 113, 103, 0.4);
+  color: #fecaca;
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-size: 0.8rem;
+  margin-bottom: 10px;
+}
+
+.sg-total-row {
+  display: flex;
+  justify-content: space-between;
+  padding-top: 10px;
+  margin-top: 6px;
+  border-top: 1px solid #1f2937;
+  font-weight: 700;
+}
+
+.sg-total-row .val {
+  color: #f0a202;
+  font-variant-numeric: tabular-nums;
+}
+
+.sg-done {
+  text-align: center;
+  padding: 28px 16px;
+  background: #111827;
+  border: 1px solid #1f2937;
+  border-radius: 14px;
+}
+
+.sg-done-badge {
+  width: 48px;
+  height: 48px;
+  margin: 0 auto 12px;
+  border-radius: 999px;
+  background: rgba(52, 211, 153, 0.15);
+  color: #34d399;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.4rem;
+  font-weight: 700;
+}
+
+.sg-done h2 {
+  margin: 0 0 8px;
+  color: #f8fafc;
+}
+
+.sg-done p {
+  margin: 0;
+  color: #94a3b8;
+  font-size: 0.9rem;
+  line-height: 1.5;
+}
+
+.sg-error,
+.sg-loading {
+  min-height: 60vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  text-align: center;
+}
+
+.sg-error h1 {
+  color: #f8fafc;
+  margin: 0 0 8px;
+}
+
+.sg-error p,
+.sg-loading p {
+  color: #94a3b8;
+}
+
+.sg-spinner {
+  width: 28px;
+  height: 28px;
+  border: 3px solid #334155;
+  border-top-color: #f0a202;
+  border-radius: 999px;
+  animation: sgspin 0.8s linear infinite;
+  margin-bottom: 12px;
+}
+
+@keyframes sgspin {
+  to {
+    transform: rotate(360deg);
+  }
+}

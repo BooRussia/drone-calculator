@@ -3,6 +3,7 @@ import { MapView, type DrawTool, type MapFeatureSync } from './components/MapVie
 import { QuotePrint } from './components/QuotePrint'
 import { QuotesDrawer } from './components/QuotesDrawer'
 import { SettingsPanel } from './components/SettingsPanel'
+import { ShareSheet } from './components/ShareSheet'
 import { Sidebar } from './components/Sidebar'
 import { fetchDriveInfo } from './lib/drive'
 import { createLayer, nextLayerColor, primaryCentroid } from './lib/layers'
@@ -34,6 +35,7 @@ export default function App() {
   const [drawTool, setDrawTool] = useState<DrawTool>('rectangle')
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [quotesOpen, setQuotesOpen] = useState(false)
+  const [shareOpen, setShareOpen] = useState(false)
   const [mobileOpen, setMobileOpen] = useState(false)
   const [reloadToken, setReloadToken] = useState(0)
 
@@ -408,9 +410,23 @@ export default function App() {
         onClearAll={clearAll}
         onOpenSettings={() => setSettingsOpen(true)}
         onSaveQuote={saveQuote}
+        onShare={() => setShareOpen(true)}
         onPrint={() => window.print()}
         onShowQuotes={() => setQuotesOpen(true)}
         onCloseMobile={() => setMobileOpen(false)}
+      />
+
+      <ShareSheet
+        open={shareOpen}
+        onClose={() => setShareOpen(false)}
+        settings={settings}
+        clientName={clientName}
+        jobAddress={jobAddress}
+        notes={notes}
+        layers={layers}
+        breakdown={breakdown}
+        recurringEnabled={recurringEnabled}
+        onPrint={() => window.print()}
       />
 
       <SettingsPanel

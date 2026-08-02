@@ -10,6 +10,12 @@ Operator tool for quoting drone jobs from a map: draw a site, pick services, get
 2. `npm install`
 3. `npm run dev`
 
+## Share / e-sign
+
+Use **Share / e-sign** to create a client link (copy, email, or text). The client reviews the quote and approves with a typed name + drawn signature (same pattern as Anchor).
+
+Optional Supabase setup for short permanent links: see [`SUPABASE_ESIGN.md`](SUPABASE_ESIGN.md).
+
 ## GitHub Pages
 
-Deploys automatically on push to `main` via Actions. The Mapbox token is stored as the repo secret `VITE_MAPBOX_TOKEN` (not in git).
+Deploys automatically on push to `main` via Actions. Secrets: `VITE_MAPBOX_TOKEN`, optional `VITE_SUPABASE_URL` + `VITE_SUPABASE_ANON_KEY`.
