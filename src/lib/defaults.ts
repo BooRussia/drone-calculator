@@ -173,7 +173,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   driveRate: 1.25,
   freeRadiusMiles: 15,
   rushPercent: 25,
-  discountDollars: 0,
+  discountPercent: 0,
   services: DEFAULT_SERVICES,
   profile: { ...DEFAULT_PROFILE },
 }

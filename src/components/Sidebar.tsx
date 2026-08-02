@@ -21,6 +21,7 @@ interface SidebarProps {
   layers: JobLayer[]
   activeLayerId: string | null
   rushEnabled: boolean
+  discountPercent: number
   recurringEnabled: boolean
   defaultRecurrence: RecurrencePreset
   drive: DriveInfo
@@ -36,6 +37,7 @@ interface SidebarProps {
   onDefaultRecurrence: (v: RecurrencePreset) => void
   onApplyDefaultRecurrence: () => void
   onRush: (v: boolean) => void
+  onDiscountPercent: (v: number) => void
   onDrawTool: (t: DrawTool) => void
   onSelectLayer: (id: string) => void
   onRenameLayer: (id: string, name: string) => void
@@ -59,6 +61,7 @@ export function Sidebar({
   layers,
   activeLayerId,
   rushEnabled,
+  discountPercent,
   recurringEnabled,
   defaultRecurrence,
   drive,
@@ -74,6 +77,7 @@ export function Sidebar({
   onDefaultRecurrence,
   onApplyDefaultRecurrence,
   onRush,
+  onDiscountPercent,
   onDrawTool,
   onSelectLayer,
   onRenameLayer,
@@ -420,6 +424,31 @@ export function Sidebar({
             />
             Rush (+{settings.rushPercent}% on services)
           </label>
+          <div>
+            <label className="field-label" htmlFor="job-discount-percent">
+              Discount (% off full job)
+            </label>
+            <div className="flex items-center gap-2">
+              <input
+                id="job-discount-percent"
+                className="field"
+                type="number"
+                min={0}
+                max={100}
+                step={1}
+                value={discountPercent}
+                onChange={(e) =>
+                  onDiscountPercent(
+                    Math.min(100, Math.max(0, Number(e.target.value) || 0)),
+                  )
+                }
+              />
+              <span className="shrink-0 text-sm text-cream/55">%</span>
+            </div>
+            <p className="mt-1 text-[11px] text-cream/45">
+              Applied after services, drive, and rush are totaled.
+            </p>
+          </div>
           <label className="field-label">Notes</label>
           <textarea
             className="field min-h-[64px] resize-y"
@@ -462,7 +491,13 @@ export function Sidebar({
             <Row label="Rush" value={formatMoney(breakdown.rushFee)} />
           )}
           {breakdown.discount > 0 && (
-            <Row label="Discount" value={`−${formatMoney(breakdown.discount)}`} />
+            <>
+              <Row label="Price before discount" value={formatMoney(breakdown.preDiscountTotal)} />
+              <Row
+                label={`Discount (${breakdown.discountPercent}%)`}
+                value={`−${formatMoney(breakdown.discount)}`}
+              />
+            </>
           )}
           {breakdown.hasRecurring && (
             <div className="mt-2 space-y-1 border-t border-line pt-2">
@@ -488,6 +523,11 @@ export function Sidebar({
             <p className="text-[11px] font-bold uppercase tracking-wide text-cream/50">
               {breakdown.hasRecurring ? 'First visit' : 'Job total'}
             </p>
+            {breakdown.discount > 0 && (
+              <p className="text-[11px] text-cream/45 line-through tabular-nums">
+                {formatMoney(breakdown.preDiscountTotal)}
+              </p>
+            )}
             {breakdown.hasRecurring && (
               <p className="text-[11px] font-bold text-cream/55">
                 ~{formatMoney(breakdown.annualTotal)}/yr

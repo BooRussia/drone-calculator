@@ -14,6 +14,10 @@ import type {
 const SETTINGS_KEY = 'drone-pricer:settings'
 const QUOTES_KEY = 'drone-pricer:quotes'
 
+function roundLegacy(n: number): number {
+  return Math.round(n * 100) / 100
+}
+
 function mergeServices(saved: ServiceDef[] | undefined): ServiceDef[] {
   const byId = new Map((saved ?? []).map((s) => [s.id, s]))
   const merged = DEFAULT_SETTINGS.services.map((def) => {
@@ -35,10 +39,17 @@ export function loadSettings(): AppSettings {
   try {
     const raw = localStorage.getItem(SETTINGS_KEY)
     if (!raw) return structuredClone(DEFAULT_SETTINGS)
-    const parsed = JSON.parse(raw) as Partial<AppSettings>
+    const parsed = JSON.parse(raw) as Partial<AppSettings> & {
+      discountDollars?: number
+    }
+    const { discountDollars: _legacyDollars, ...rest } = parsed
     return {
       ...DEFAULT_SETTINGS,
-      ...parsed,
+      ...rest,
+      discountPercent:
+        typeof parsed.discountPercent === 'number'
+          ? parsed.discountPercent
+          : DEFAULT_SETTINGS.discountPercent,
       services: mergeServices(parsed.services),
       profile: mergeProfile(parsed.profile),
     }
@@ -98,6 +109,14 @@ function normalizeQuote(raw: unknown): SavedQuote | null {
     drive: q.drive as SavedQuote['drive'],
     breakdown: {
       ...breakdown,
+      preDiscountTotal:
+        breakdown.preDiscountTotal ??
+        roundLegacy(
+          (breakdown.servicesSubtotal ?? 0) +
+            (breakdown.driveFee ?? 0) +
+            (breakdown.rushFee ?? 0),
+        ),
+      discountPercent: breakdown.discountPercent ?? 0,
       firstVisitTotal: breakdown.firstVisitTotal ?? breakdown.total,
       annualServices: breakdown.annualServices ?? breakdown.servicesSubtotal,
       annualDrive: breakdown.annualDrive ?? breakdown.driveFee,
@@ -115,6 +134,12 @@ function normalizeQuote(raw: unknown): SavedQuote | null {
       annualRevenue: totals?.annualRevenue ?? null,
     },
     rushEnabled: Boolean(q.rushEnabled),
+    discountPercent:
+      typeof q.discountPercent === 'number'
+        ? q.discountPercent
+        : typeof breakdown.discountPercent === 'number'
+          ? breakdown.discountPercent
+          : 0,
     recurringEnabled: Boolean(q.recurringEnabled),
     defaultRecurrence: (q.defaultRecurrence as SavedQuote['defaultRecurrence']) ?? 'monthly',
     notes: (q.notes as string) ?? '',

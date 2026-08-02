@@ -48,7 +48,9 @@ export function buildSnapshot(opts: {
     lineItems.push(['Rush', opts.breakdown.rushFee, 'Once'])
   }
   if (opts.breakdown.discount > 0) {
-    lineItems.push(['Discount', -opts.breakdown.discount, 'Once'])
+    const pct = opts.breakdown.discountPercent
+    const label = pct > 0 ? `Discount (${pct}%)` : 'Discount'
+    lineItems.push([label, -opts.breakdown.discount, 'Once'])
   }
 
   const scope: QuoteSnapshot['scope'] = [

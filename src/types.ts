@@ -54,7 +54,8 @@ export interface AppSettings {
   driveRate: number
   freeRadiusMiles: number
   rushPercent: number
-  discountDollars: number
+  /** Default % off the full job (services + drive + rush). Overridable per quote. */
+  discountPercent: number
   services: ServiceDef[]
   profile: CompanyProfile
 }
@@ -106,6 +107,11 @@ export interface QuoteBreakdown {
   servicesSubtotal: number
   driveFee: number
   rushFee: number
+  /** Full job price before discount (services + drive + rush). */
+  preDiscountTotal: number
+  /** Percentage applied to the full job (0–100). */
+  discountPercent: number
+  /** Dollar amount of the discount. */
   discount: number
   total: number
   flightMinutesHint: number | null
@@ -146,6 +152,8 @@ export interface SavedQuote {
   breakdown: QuoteBreakdown
   totals: QuoteTotals
   rushEnabled: boolean
+  /** Job-level % off the full priced total. */
+  discountPercent: number
   recurringEnabled: boolean
   defaultRecurrence: RecurrencePreset
   notes: string

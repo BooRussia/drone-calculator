@@ -159,15 +159,27 @@ export function QuotePrint({
               </tr>
             )}
             {breakdown.discount > 0 && (
-              <tr className="border-b border-black/10">
-                <td className="py-2" colSpan={3}>
-                  Discount
-                </td>
-                <td className="py-2 text-black/60">—</td>
-                <td className="py-2 text-right tabular-nums">
-                  −{formatMoney(breakdown.discount)}
-                </td>
-              </tr>
+              <>
+                <tr className="border-b border-black/10">
+                  <td className="py-2 font-bold" colSpan={4}>
+                    Price before discount
+                  </td>
+                  <td className="py-2 text-right font-bold tabular-nums">
+                    {formatMoney(breakdown.preDiscountTotal)}
+                  </td>
+                </tr>
+                <tr className="border-b border-black/10">
+                  <td className="py-2" colSpan={3}>
+                    Discount
+                  </td>
+                  <td className="py-2 text-black/60">
+                    {breakdown.discountPercent}% off
+                  </td>
+                  <td className="py-2 text-right tabular-nums">
+                    −{formatMoney(breakdown.discount)}
+                  </td>
+                </tr>
+              </>
             )}
           </tbody>
         </table>
@@ -180,6 +192,12 @@ export function QuotePrint({
             {formatMoney(breakdown.total)}
           </span>
         </div>
+        {breakdown.discount > 0 && (
+          <p className="mt-1 text-right text-sm text-black/55">
+            Saved {formatMoney(breakdown.discount)} ({breakdown.discountPercent}% off{' '}
+            {formatMoney(breakdown.preDiscountTotal)})
+          </p>
+        )}
 
         {breakdown.hasRecurring && (
           <div className="mt-4 rounded border border-black/15 p-3 text-sm">

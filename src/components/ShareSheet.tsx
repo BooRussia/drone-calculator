@@ -111,7 +111,9 @@ export function ShareSheet({
         `Please review and sign this drone services quote from ${company}:`,
         link,
         '',
-        `Total: $${Math.round(breakdown.total).toLocaleString()}`,
+        breakdown.discount > 0
+          ? `Price: $${Math.round(breakdown.preDiscountTotal).toLocaleString()} − ${breakdown.discountPercent}% discount = $${Math.round(breakdown.total).toLocaleString()}`
+          : `Total: $${Math.round(breakdown.total).toLocaleString()}`,
         '',
         'You can approve it right from your phone — no account needed.',
       ].join('\n'),

@@ -108,6 +108,7 @@ export function computeBreakdown(
   rushEnabled: boolean,
   recurringEnabled: boolean,
   defaultRecurrence: RecurrencePreset,
+  discountPercent = 0,
 ): QuoteBreakdown {
   const lineItems: LineItem[] = []
   let totalAcres = 0
@@ -135,8 +136,10 @@ export function computeBreakdown(
   const rushFee = rushEnabled
     ? roundMoney(servicesSubtotal * (settings.rushPercent / 100))
     : 0
-  const discount = Math.min(settings.discountDollars, servicesSubtotal + driveFee + rushFee)
-  const total = roundMoney(servicesSubtotal + driveFee + rushFee - discount)
+  const preDiscountTotal = roundMoney(servicesSubtotal + driveFee + rushFee)
+  const pct = Math.min(100, Math.max(0, discountPercent || 0))
+  const discount = roundMoney(preDiscountTotal * (pct / 100))
+  const total = roundMoney(preDiscountTotal - discount)
   const flightMinutesHint = estimateFlightMinutes(totalAcres, hasMapping)
 
   const annualServices = roundMoney(
@@ -158,7 +161,9 @@ export function computeBreakdown(
     servicesSubtotal,
     driveFee: roundMoney(driveFee),
     rushFee,
-    discount: roundMoney(discount),
+    preDiscountTotal,
+    discountPercent: pct,
+    discount,
     total,
     flightMinutesHint,
     firstVisitTotal: total,

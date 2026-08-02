@@ -268,15 +268,23 @@ export function SettingsPanel({
               value={settings.rushPercent}
               onChange={(e) => update({ rushPercent: Number(e.target.value) || 0 })}
             />
-            <label className="field-label">Default discount ($)</label>
+            <label className="field-label">Default discount (%)</label>
             <input
               className="field"
               type="number"
               min={0}
+              max={100}
               step={1}
-              value={settings.discountDollars}
-              onChange={(e) => update({ discountDollars: Number(e.target.value) || 0 })}
+              value={settings.discountPercent}
+              onChange={(e) =>
+                update({
+                  discountPercent: Math.min(100, Math.max(0, Number(e.target.value) || 0)),
+                })
+              }
             />
+            <p className="text-xs text-cream/45">
+              Seeds new quotes. You can still change the % on each job.
+            </p>
           </section>
 
           <section className="space-y-3">
